@@ -70,8 +70,9 @@ class CSVFlowAdapter:
         self._market = market
 
     def fetch(self, start: date, end: date, csv_path: Path | None = None) -> RawPayload:
-        """Read a single CSV file (or the newest in the default directory) and return
-        a normalised payload filtered to ``[start, end]``.
+        """Read a flow CSV and return a normalised payload filtered to ``[start, end]``.
+
+        Uses ``csv_path`` if given, otherwise the newest CSV in the default directory.
         """
         path = csv_path or _find_latest_csv()
         if path is None:

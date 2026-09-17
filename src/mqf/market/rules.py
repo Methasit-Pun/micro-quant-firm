@@ -60,6 +60,7 @@ def round_to_tick(price: Decimal, side: Side, cfg: MarketConfig) -> Decimal:
 
 
 def is_valid_tick(price: Decimal, cfg: MarketConfig) -> bool:
+    """Return True if ``price`` lies exactly on the tick grid for its price level."""
     t = tick_size(price, cfg)
     remainder = price % t
     return remainder == Decimal("0")

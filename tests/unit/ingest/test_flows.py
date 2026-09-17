@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import io
-from datetime import date
+from datetime import UTC, date
 from pathlib import Path
 
 import polars as pl
@@ -17,7 +16,6 @@ from mqf.data.sources.csv_flow_adapter import (
     _wide_to_long,
 )
 from mqf.data.store.schema import create_store, get_connection
-
 
 # ── CSV adapter: wide-format detection & parsing ──────────────────────────────
 
@@ -117,6 +115,7 @@ def test_transform_adds_source_label_null_when_missing():
 
 def test_net_consistency_check_passes_for_correct_data():
     from unittest.mock import patch
+
     import mqf.data.ingest.flows as flows_mod
 
     frame = pl.DataFrame(
@@ -133,6 +132,7 @@ def test_net_consistency_check_passes_for_correct_data():
 
 def test_net_consistency_check_warns_for_large_deviation():
     from unittest.mock import patch
+
     import mqf.data.ingest.flows as flows_mod
 
     frame = pl.DataFrame(
@@ -151,8 +151,10 @@ def test_net_consistency_check_warns_for_large_deviation():
 
 # ── Load idempotency ──────────────────────────────────────────────────────────
 
-def _make_flow_frame(trade_date: date = date(2024, 1, 2), buy: float = 1e6, sell: float = 8e5) -> pl.DataFrame:
-    from datetime import datetime, timezone
+def _make_flow_frame(
+    trade_date: date = date(2024, 1, 2), buy: float = 1e6, sell: float = 8e5
+) -> pl.DataFrame:
+    from datetime import datetime
     return pl.DataFrame(
         {
             "trade_date": [trade_date],
@@ -163,7 +165,7 @@ def _make_flow_frame(trade_date: date = date(2024, 1, 2), buy: float = 1e6, sell
             "market": ["SET"],
             "source_label": [None],
             "knowledge_date": [trade_date],
-            "ingested_at": [datetime.now(timezone.utc)],
+            "ingested_at": [datetime.now(UTC)],
         }
     )
 

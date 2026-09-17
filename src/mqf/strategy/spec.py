@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import date
-from typing import Any, Literal, Mapping, Sequence
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -179,8 +179,11 @@ class StrategySpec(_StrictModel):
 
     @model_validator(mode="after")
     def _validate_param_grid(self) -> StrategySpec:
-        """Every param_grid key must appear in params or a feature's params,
-        and the current value must be a member of the grid."""
+        """Check param_grid keys against params and feature params.
+
+        Every param_grid key must appear in params or a feature's params,
+        and the current value must be a member of the grid.
+        """
         for key, grid_values in self.param_grid.items():
             # Check params
             if key in self.params:
@@ -222,7 +225,7 @@ class StrategySpec(_StrictModel):
 
     def to_canonical_yaml(self) -> str:
         """Render the spec to a canonical (sorted-key) YAML string."""
-        import yaml  # type: ignore[import-untyped]
+        import yaml
 
         data = _canonicalize(self.model_dump(mode="python"))
         return yaml.dump(data, sort_keys=True, allow_unicode=True, default_flow_style=False)

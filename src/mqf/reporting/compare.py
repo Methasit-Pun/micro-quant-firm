@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 
 @dataclass
@@ -189,7 +189,9 @@ def render_terminal(diff: RunDiff) -> str:
     else:
         lines.append("  (no spec changes)")
 
-    lines.append(f"\n[Config]  hash_a: {diff.config_hash_a[:12]}…  hash_b: {diff.config_hash_b[:12]}…")
+    lines.append(
+        f"\n[Config]  hash_a: {diff.config_hash_a[:12]}…  hash_b: {diff.config_hash_b[:12]}…"
+    )
     if diff.config_diffs:
         for fd in diff.config_diffs:
             lines.append(f"  {fd.key:<40} {str(fd.value_a):<20} → {fd.value_b}")
@@ -197,7 +199,8 @@ def render_terminal(diff: RunDiff) -> str:
         lines.append("  (no config changes)")
 
     lines.append(
-        f"\n[Data]  hash_a: {diff.data_snapshot_hash_a[:12]}…  hash_b: {diff.data_snapshot_hash_b[:12]}…"
+        f"\n[Data]  hash_a: {diff.data_snapshot_hash_a[:12]}…"
+        f"  hash_b: {diff.data_snapshot_hash_b[:12]}…"
     )
     if diff.data_diffs:
         for fd in diff.data_diffs:
@@ -267,19 +270,25 @@ def render_json(diff: RunDiff) -> str:
                 "hash_a": diff.spec_hash_a,
                 "hash_b": diff.spec_hash_b,
                 "changed": diff.spec_changed,
-                "diffs": [{"key": fd.key, "a": fd.value_a, "b": fd.value_b} for fd in diff.spec_diffs],
+                "diffs": [
+                    {"key": fd.key, "a": fd.value_a, "b": fd.value_b} for fd in diff.spec_diffs
+                ],
             },
             "config": {
                 "hash_a": diff.config_hash_a,
                 "hash_b": diff.config_hash_b,
                 "changed": diff.config_changed,
-                "diffs": [{"key": fd.key, "a": fd.value_a, "b": fd.value_b} for fd in diff.config_diffs],
+                "diffs": [
+                    {"key": fd.key, "a": fd.value_a, "b": fd.value_b} for fd in diff.config_diffs
+                ],
             },
             "data": {
                 "hash_a": diff.data_snapshot_hash_a,
                 "hash_b": diff.data_snapshot_hash_b,
                 "changed": diff.data_changed,
-                "diffs": [{"key": fd.key, "a": fd.value_a, "b": fd.value_b} for fd in diff.data_diffs],
+                "diffs": [
+                    {"key": fd.key, "a": fd.value_a, "b": fd.value_b} for fd in diff.data_diffs
+                ],
             },
             "metrics": [
                 {
@@ -352,6 +361,14 @@ def _flatten_table_stats(stats: dict[str, dict[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _finite_or_none(value: Any) -> float | None:
+    if not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    return float(value)
+
+
 def _compute_metric_diffs(
     a: dict[str, Any],
     b: dict[str, Any],
@@ -363,14 +380,16 @@ def _compute_metric_diffs(
     for k in all_keys:
         va_raw = a.get(k)
         vb_raw = b.get(k)
-        va = float(va_raw) if isinstance(va_raw, (int, float)) and not (isinstance(va_raw, float) and math.isnan(va_raw)) else None
-        vb = float(vb_raw) if isinstance(vb_raw, (int, float)) and not (isinstance(vb_raw, float) and math.isnan(vb_raw)) else None
+        va = _finite_or_none(va_raw)
+        vb = _finite_or_none(vb_raw)
 
         if va is None and vb is None:
             continue
 
         abs_diff = (vb - va) if va is not None and vb is not None else None
-        rel_diff = (abs_diff / abs(va)) if abs_diff is not None and va is not None and va != 0 else None
+        rel_diff = (
+            (abs_diff / abs(va)) if abs_diff is not None and va is not None and va != 0 else None
+        )
         exceeds = abs(rel_diff) > threshold if rel_diff is not None else False
 
         diffs.append(MetricDiff(

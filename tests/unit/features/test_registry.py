@@ -8,7 +8,7 @@ import mqf.features  # noqa: F401 — populate registry
 
 
 def test_all_price_volume_features_registered() -> None:
-    from mqf.features.registry import all_features, is_registered
+    from mqf.features.registry import is_registered
 
     expected = [
         "ret_1d", "ret_5d", "ret_21d", "ret_63d", "ret_252d",
@@ -16,7 +16,6 @@ def test_all_price_volume_features_registered() -> None:
         "vol_21", "vol_63", "atr_14", "adv_20", "adv_60",
         "dist_from_high_252", "gap_open", "range_pct", "up_days_ratio_21",
     ]
-    registry = all_features()
     for name in expected:
         assert is_registered(name), f"Feature {name!r} is not registered"
 

@@ -18,9 +18,10 @@ Features implemented:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal, Mapping
+from typing import Any
 
 import polars as pl
 
@@ -77,7 +78,7 @@ def _make_net_flow(investor_type: str, n: int) -> type[Feature]:
             return net_df.select("date").with_columns(value.alias(self.name))
 
     _NetFlow.__name__ = f"{investor_type.capitalize()}Net{n}d"
-    return _NetFlow  # type: ignore[return-value]
+    return _NetFlow
 
 
 # Register all combinations
@@ -107,7 +108,7 @@ class ForeignNetZ60:
     market_feature: bool = True
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
-        n: int = self.params.get("n", 60)  # type: ignore[assignment]
+        n: int = self.params.get("n", 60)
         net_df = _extract_net_flow(panel, "foreign")
         if net_df.is_empty() or "net_value_thb" not in net_df.columns:
             return pl.DataFrame({"date": pl.Series([], dtype=pl.Date), self.name: []})
@@ -238,8 +239,8 @@ class FlowRegime:
     market_feature: bool = True
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
-        buy_thresh: float = self.params.get("z_buy_threshold", 0.5)  # type: ignore[assignment]
-        sell_thresh: float = self.params.get("z_sell_threshold", -0.5)  # type: ignore[assignment]
+        buy_thresh: float = self.params.get("z_buy_threshold", 0.5)
+        sell_thresh: float = self.params.get("z_sell_threshold", -0.5)
 
         net_df = _extract_net_flow(panel, "foreign")
         if net_df.is_empty() or "net_value_thb" not in net_df.columns:

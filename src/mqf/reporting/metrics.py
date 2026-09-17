@@ -186,7 +186,9 @@ def compute_metrics(
         if downside:
             down_std = (sum(r ** 2 for r in downside) / len(downside)) ** 0.5
             ann_down_std = down_std * (cfg.trading_days_per_year ** 0.5)
-            m.sortino_ratio = (m.cagr - cfg.risk_free_rate) / ann_down_std if ann_down_std > 0 else _SENTINEL
+            m.sortino_ratio = (
+                (m.cagr - cfg.risk_free_rate) / ann_down_std if ann_down_std > 0 else _SENTINEL
+            )
         else:
             m.sortino_ratio = _SENTINEL
 
@@ -202,7 +204,6 @@ def compute_metrics(
     # Max drawdown
     peak = navs[0]
     max_dd = 0.0
-    max_dd_start_idx = 0
     max_dd_duration = 0
     current_dd_start = 0
 
@@ -218,7 +219,9 @@ def compute_metrics(
     m.max_drawdown = max_dd
     m.max_drawdown_duration_days = max_dd_duration
     m.calmar_ratio = (
-        abs(m.cagr / m.max_drawdown) if m.max_drawdown != 0 and not math.isnan(m.cagr) else _SENTINEL
+        abs(m.cagr / m.max_drawdown)
+        if m.max_drawdown != 0 and not math.isnan(m.cagr)
+        else _SENTINEL
     )
 
     # Benchmark metrics
@@ -237,11 +240,16 @@ def compute_metrics(
             std_br = var_br ** 0.5
 
             m.beta_to_set = cov / var_br if var_br > 0 else _SENTINEL
-            m.correlation_to_set = cov / (std_dr * std_br) if std_dr > 0 and std_br > 0 else _SENTINEL
+            m.correlation_to_set = (
+                cov / (std_dr * std_br) if std_dr > 0 and std_br > 0 else _SENTINEL
+            )
 
-            bench_cagr_raw = (bench_navs[min_len] / bench_navs[0]) if len(bench_navs) > min_len else (bench_navs[-1] / bench_navs[0])
+            bench_end = bench_navs[min_len] if len(bench_navs) > min_len else bench_navs[-1]
+            bench_cagr_raw = bench_end / bench_navs[0]
             bench_years = min_len / cfg.trading_days_per_year
-            bench_cagr = bench_cagr_raw ** (1.0 / bench_years) - 1.0 if bench_years > 0 else _SENTINEL
+            bench_cagr = (
+                bench_cagr_raw ** (1.0 / bench_years) - 1.0 if bench_years > 0 else _SENTINEL
+            )
             m.alpha_vs_set = (
                 m.cagr - (cfg.risk_free_rate + m.beta_to_set * (bench_cagr - cfg.risk_free_rate))
                 if not math.isnan(m.beta_to_set) and not math.isnan(bench_cagr)
@@ -254,7 +262,10 @@ def compute_metrics(
         m.num_trades = fills.height
 
         if m.num_trades > 0:
-            years_for_rate = max(m.num_trading_days / cfg.trading_days_per_year, 1.0 / cfg.trading_days_per_year)
+            years_for_rate = max(
+                m.num_trading_days / cfg.trading_days_per_year,
+                1.0 / cfg.trading_days_per_year,
+            )
             m.trades_per_year = m.num_trades / years_for_rate
 
             # Gross P&L per trade
@@ -280,7 +291,11 @@ def compute_metrics(
                 m.avg_holding_days = sum(hp) / len(hp) if hp else _SENTINEL
 
             # Turnover
-            if "nav" in equity_curve.columns and "fill_price" in fills.columns and "qty" in fills.columns:
+            if (
+                "nav" in equity_curve.columns
+                and "fill_price" in fills.columns
+                and "qty" in fills.columns
+            ):
                 avg_nav = sum(navs) / len(navs)
                 traded_value = (fills["fill_price"] * fills["qty"].abs()).sum()
                 m.turnover_ann = (
@@ -307,7 +322,11 @@ def _compute_cost_metrics(
     if blotter.is_empty() or "cost_thb" not in blotter.columns:
         return c
 
-    fills = blotter.filter(pl.col("is_filled").cast(pl.Boolean)) if "is_filled" in blotter.columns else blotter
+    fills = (
+        blotter.filter(pl.col("is_filled").cast(pl.Boolean))
+        if "is_filled" in blotter.columns
+        else blotter
+    )
     if fills.is_empty():
         return c
 
@@ -335,7 +354,9 @@ def _compute_cost_metrics(
 
     # Cost drag: gross CAGR minus net CAGR
     if not math.isnan(m.cagr) and navs:
-        gross_final = navs[-1] + c.total_costs_thb if not math.isnan(c.total_costs_thb) else _SENTINEL
+        gross_final = (
+            navs[-1] + c.total_costs_thb if not math.isnan(c.total_costs_thb) else _SENTINEL
+        )
         if not math.isnan(gross_final) and navs[0] > 0:
             years = len(navs) / m.trading_days_per_year
             gross_cagr = (gross_final / navs[0]) ** (1.0 / years) - 1.0 if years > 0 else _SENTINEL
@@ -358,7 +379,8 @@ def _compute_capacity_metrics(
         cash = equity_curve["cash"].to_list()
         if nav and cash:
             avg_nav = sum(nav) / len(nav)
-            avg_cash = sum(c for c in cash if c is not None) / len([c for c in cash if c is not None])
+            cash_vals = [c for c in cash if c is not None]
+            avg_cash = sum(cash_vals) / len(cash_vals)
             cap.avg_cash_drag_pct = avg_cash / avg_nav if avg_nav > 0 else _SENTINEL
 
     return cap

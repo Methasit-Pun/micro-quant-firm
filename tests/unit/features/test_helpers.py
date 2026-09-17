@@ -29,7 +29,6 @@ def test_rolling_mean_correct() -> None:
 def test_rolling_std_correct() -> None:
     s = pl.Series([1.0, 2.0, 3.0, 4.0, 5.0])
     result = rolling_std(s, 3)
-    import math
     assert result[0] is None
     assert result[1] is None
     assert abs(result[2] - 1.0) < 1e-9  # std([1,2,3]) ddof=1 = 1.0

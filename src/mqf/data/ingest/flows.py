@@ -16,8 +16,9 @@ same window replaces rows with the latest file.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import polars as pl
@@ -189,8 +190,8 @@ def ingest_flows_from_frame(
     typed = _transform(frame)
     if typed.height == 0:
         return 0
-    start = typed["trade_date"].min()
-    end = typed["trade_date"].max()
+    start = cast(date, typed["trade_date"].min())
+    end = cast(date, typed["trade_date"].max())
     return _load(conn, typed, start, end, market)
 
 
@@ -201,7 +202,7 @@ def ingest_flows_from_frame(
 
 def _transform(frame: pl.DataFrame) -> pl.DataFrame:
     """Normalise raw flow frame to match ``fact_investor_flow`` schema."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     result = frame.with_columns(
         [
@@ -239,7 +240,7 @@ def _check_net_consistency(frame: pl.DataFrame) -> None:
             logger.warning(
                 "flow_net_inconsistency",
                 count=bad.len(),
-                max_delta=float(bad.max()),
+                max_delta=float(cast(float, bad.max())),
                 detail="net_value_thb differs from buy-sell by >1 THB; check unit conversion",
             )
     except Exception:

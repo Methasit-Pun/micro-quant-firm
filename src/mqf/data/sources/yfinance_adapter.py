@@ -39,7 +39,7 @@ _YF_PRICE_COLS = {"Open", "High", "Low", "Close", "Adj Close", "Volume"}
 
 def _import_yf() -> Any:
     try:
-        import yfinance as yf  # type: ignore[import]
+        import yfinance as yf
 
         return yf
     except ImportError as exc:
@@ -140,8 +140,9 @@ class YFinancePriceAdapter:
     def _download_batch(
         self, yf: Any, tickers: list[str], start: date, end: date
     ) -> pl.DataFrame | None:
-        import pandas as pd  # type: ignore[import]
         from datetime import timedelta
+
+        import pandas as pd
 
         end_exclusive = end + timedelta(days=1)
         try:
@@ -184,7 +185,7 @@ class YFinancePriceAdapter:
 
 def _pandas_to_polars_price(df: Any) -> pl.DataFrame:
     """Normalise a pandas price DataFrame to the raw payload schema."""
-    import pandas as pd  # type: ignore[import]
+    import pandas as pd
 
     df = df.copy()
     # Normalise column names
@@ -306,7 +307,7 @@ class YFinanceCorporateActionAdapter:
 def _extract_actions(
     ticker_obj: Any, symbol: str, start: date, end: date
 ) -> list[dict[str, Any]]:
-    import pandas as pd  # type: ignore[import]
+    import pandas as pd
 
     rows: list[dict[str, Any]] = []
     actions = ticker_obj.actions

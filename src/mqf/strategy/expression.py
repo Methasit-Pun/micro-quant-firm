@@ -11,8 +11,6 @@ function outside the allow list fails at load time with a clear error.
 from __future__ import annotations
 
 import ast
-from typing import Any
-
 
 # Functions allowed in signal.expression and signal.filters
 _ALLOWED_FUNCTIONS: frozenset[str] = frozenset(

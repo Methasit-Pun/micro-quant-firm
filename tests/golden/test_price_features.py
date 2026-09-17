@@ -6,7 +6,6 @@ Covers: normal case, split, halt, new listing, delisting.
 
 from __future__ import annotations
 
-import math
 from datetime import date, timedelta
 
 import polars as pl
@@ -174,7 +173,9 @@ def test_mom_12_1_skips_last_month() -> None:
     result = feat.compute(_FIXTURE, date.today())
     sym_a = result.filter(pl.col("symbol") == "SYM_A")
     non_null = sym_a.filter(pl.col("mom_12_1").is_not_null())
-    assert non_null.height == 0, "With 60 days of data, mom_12_1 (253-day lookback) must all be null"
+    assert non_null.height == 0, (
+        "With 60 days of data, mom_12_1 (253-day lookback) must all be null"
+    )
 
 
 @pytest.mark.golden

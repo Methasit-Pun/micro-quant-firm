@@ -7,10 +7,10 @@ Thai broker convention. No float anywhere in this module.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Sequence
 
 from mqf.config.schema import CostConfig
 from mqf.market.types import Side
@@ -99,7 +99,10 @@ def _build_breakdown(
 
 
 def cost_of_side(qty: int, price: Decimal, side: Side, cfg: CostConfig) -> CostBreakdown:
-    """Cost for a single order side. Uses per_trade minimum when cfg.min_commission_basis='per_trade'."""
+    """Cost for a single order side.
+
+    Uses the per_trade minimum when ``cfg.min_commission_basis == 'per_trade'``.
+    """
     _warn_if_stale(cfg)
     gross = Decimal(qty) * price
     rate = _commission_rate_for(gross, cfg)
@@ -141,18 +144,22 @@ def cost_of_day(
     # per_day: compute raw commissions, then redistribute minimum pro-rata by gross
     grosses = [Decimal(qty) * price for qty, price, _ in orders]
     rates = [_commission_rate_for(g, cfg) for g in grosses]
-    raw_commissions = [_r(g * r) for g, r in zip(grosses, rates)]
+    raw_commissions = [_r(g * r) for g, r in zip(grosses, rates, strict=True)]
     total_raw = sum(raw_commissions, Decimal("0"))
 
     if total_raw >= cfg.commission_min_thb:
         # minimum not binding
         breakdowns = []
-        for (qty, price, side), g, raw_c in zip(orders, grosses, raw_commissions):
+        for (_qty, _price, side), g, raw_c in zip(
+            orders, grosses, raw_commissions, strict=True
+        ):
             tf = _r(g * cfg.trading_fee_rate)
             cf = _r(g * cfg.clearing_fee_rate)
             rf = _r(g * cfg.regulatory_fee_rate)
             breakdowns.append(
-                _build_breakdown(g, raw_c, False, tf, cf, rf, cfg.vat_rate, cfg.vat_applies_to, side)
+                _build_breakdown(
+                    g, raw_c, False, tf, cf, rf, cfg.vat_rate, cfg.vat_applies_to, side
+                )
             )
         return breakdowns
 
@@ -160,7 +167,7 @@ def cost_of_day(
     total_gross = sum(grosses, Decimal("0"))
     breakdowns = []
     allocated = Decimal("0")
-    for i, ((qty, price, side), g) in enumerate(zip(orders, grosses)):
+    for i, ((_qty, _price, side), g) in enumerate(zip(orders, grosses, strict=True)):
         if i < len(orders) - 1:
             share = _r(cfg.commission_min_thb * g / total_gross) if total_gross else Decimal("0")
         else:
@@ -176,6 +183,7 @@ def cost_of_day(
 
 
 def round_trip_cost_bps(price: Decimal, qty: int, cfg: CostConfig) -> Decimal:
+    """Buy + sell cost of a round trip, in basis points of gross notional."""
     buy = cost_of_side(qty, price, Side.BUY, cfg)
     sell = cost_of_side(qty, price, Side.SELL, cfg)
     gross = Decimal(qty) * price

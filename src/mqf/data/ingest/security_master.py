@@ -21,7 +21,7 @@ values by appending the listing date to the symbol.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -207,7 +207,7 @@ def _normalise_csv_columns(df: pl.DataFrame) -> pl.DataFrame:
 
 def _transform_frame(df: pl.DataFrame, knowledge_date: date) -> pl.DataFrame:
     """Add metadata columns and cast types to match dim_security schema."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     result = df.with_columns(
         [
@@ -247,8 +247,10 @@ def _transform_frame(df: pl.DataFrame, knowledge_date: date) -> pl.DataFrame:
 
 
 def _check_symbol_reuse(frame: pl.DataFrame) -> None:
-    """Log a warning for any ticker that has both a listing and delisting date,
-    then appears again as an active (no delisting) row. This is a reuse signal.
+    """Warn on tickers that were delisted and then reappear as active rows.
+
+    A ticker with both a listing and delisting date that appears again as an
+    active (no delisting) row is a reuse signal.
     """
     if "delisting_date" not in frame.columns:
         return
@@ -349,7 +351,8 @@ def _emit_data_limitation_warning(conn: duckdb.DuckDBPyConnection) -> None:
             INSERT INTO meta_quality_issue
                 (issue_id, check_id, severity, table_name, detail, detected_at)
             VALUES (?, 'B2_DELISTED_COVERAGE', 'WARNING', 'dim_security',
-                    'Delisted-name coverage incomplete. All backtest results have upward survivorship bias. '
+                    'Delisted-name coverage incomplete. '
+                    'All backtest results have upward survivorship bias. '
                     'See docs/DATA-LIMITATIONS.md.',
                     current_timestamp)
             ON CONFLICT (issue_id) DO NOTHING

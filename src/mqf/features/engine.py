@@ -14,17 +14,17 @@ Responsibilities
 from __future__ import annotations
 
 import hashlib
-import logging
 from collections import defaultdict, deque
+from collections.abc import Sequence
 from datetime import date, timedelta
-from typing import Any, Sequence
 
 import polars as pl
 
 from mqf.data.store.reader import AsOfReader
 from mqf.features.base import Feature, Panel
+from mqf.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -144,7 +144,7 @@ def compute_features(
     result_df: pl.DataFrame | None = None
 
     for feat in sorted_features:
-        logger.debug("computing_feature", name=feat.name)
+        logger.debug("computing_feature", feature=feat.name)
         feat_df = feat.compute(price_panel, as_of)
 
         # Drop warm-up rows — only keep dates >= start
@@ -177,8 +177,9 @@ def leakage_test(
     start: date,
     cut_date: date,
 ) -> None:
-    """Assert that ``feature`` produces identical output for all dates ≤ ``cut_date``
-    when computed with and without data after ``cut_date``.
+    """Assert ``feature`` output for dates ≤ ``cut_date`` ignores data after ``cut_date``.
+
+    Output must be identical when computed with and without data after ``cut_date``.
 
     Raises ``AssertionError`` with a diff if any value differs.
     Uses the reader's stub interface for dropping future data in the
