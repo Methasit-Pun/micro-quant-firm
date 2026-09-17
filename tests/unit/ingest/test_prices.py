@@ -1,0 +1,196 @@
+"""Tests for EOD price ingest — idempotency, transform correctness, resumability (B1)."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from mqf.data.ingest.prices import _load, _transform
+from mqf.data.store.schema import create_store, get_connection
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _make_price_frame(
+    symbol: str = "PTT",
+    trade_date: date = date(2024, 1, 2),
+    close: float = 38.0,
+    source: str = "yfinance",
+) -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "symbol": [symbol],
+            "trade_date": [trade_date],
+            "open": [37.0],
+            "high": [39.0],
+            "low": [36.5],
+            "close": [close],
+            "prev_close": [None],
+            "volume": [1_000_000],
+            "value_thb": [None],
+            "trades": [None],
+            "is_halted": [False],
+            "ceiling": [None],
+            "floor": [None],
+            "source": [source],
+            "knowledge_date": [trade_date],
+            "ingested_at": [datetime.now(UTC)],
+        }
+    )
+
+
+# ── Transform ─────────────────────────────────────────────────────────────────
+
+def test_transform_sets_knowledge_date_equal_to_trade_date():
+    raw = pl.DataFrame(
+        {
+            "symbol": ["PTT"],
+            "trade_date": [date(2024, 1, 2)],
+            "open": [37.0],
+            "high": [39.0],
+            "low": [36.5],
+            "close": [38.0],
+            "adj_close": [38.0],
+            "volume": [1_000_000],
+        }
+    )
+    result = _transform(raw, "yfinance")
+    assert result["knowledge_date"][0] == result["trade_date"][0]
+
+
+def test_transform_drops_adj_close():
+    raw = pl.DataFrame(
+        {
+            "symbol": ["PTT"],
+            "trade_date": [date(2024, 1, 2)],
+            "close": [38.0],
+            "adj_close": [37.5],
+        }
+    )
+    result = _transform(raw, "yfinance")
+    assert "adj_close" not in result.columns
+
+
+def test_transform_adds_is_halted_default_false():
+    raw = pl.DataFrame(
+        {"symbol": ["PTT"], "trade_date": [date(2024, 1, 2)], "close": [38.0]}
+    )
+    result = _transform(raw, "yfinance")
+    assert "is_halted" in result.columns
+    assert result["is_halted"][0] is False
+
+
+def test_transform_empty_frame_returns_schema_frame():
+    raw = pl.DataFrame(schema={"symbol": pl.Utf8, "trade_date": pl.Date, "close": pl.Float64})
+    result = _transform(raw, "yfinance")
+    assert result.height == 0
+    assert "knowledge_date" in result.columns
+
+
+# ── Idempotency ───────────────────────────────────────────────────────────────
+
+def test_load_idempotent_same_window(tmp_path: Path):
+    db = tmp_path / "store.duckdb"
+    create_store(db)
+
+    frame = _make_price_frame()
+    start = date(2024, 1, 1)
+    end = date(2024, 1, 31)
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame, "yfinance", start, end)
+        count_first = conn.execute("SELECT count(*) FROM fact_price_eod").fetchone()[0]
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame, "yfinance", start, end)
+        count_second = conn.execute("SELECT count(*) FROM fact_price_eod").fetchone()[0]
+
+    assert count_first == 1
+    assert count_second == 1  # re-run must not duplicate
+
+
+def test_load_replaces_existing_rows_for_same_window(tmp_path: Path):
+    db = tmp_path / "store.duckdb"
+    create_store(db)
+
+    frame_v1 = _make_price_frame(close=38.0)
+    frame_v2 = _make_price_frame(close=40.0)
+    start = date(2024, 1, 1)
+    end = date(2024, 1, 31)
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame_v1, "yfinance", start, end)
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame_v2, "yfinance", start, end)
+        close_val = conn.execute("SELECT close FROM fact_price_eod").fetchone()[0]
+
+    assert float(close_val) == pytest.approx(40.0)
+
+
+def test_load_does_not_touch_different_source(tmp_path: Path):
+    db = tmp_path / "store.duckdb"
+    create_store(db)
+
+    frame_yf = _make_price_frame(source="yfinance")
+    frame_alt = _make_price_frame(source="other_source")
+    start = date(2024, 1, 1)
+    end = date(2024, 1, 31)
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame_alt, "other_source", start, end)
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame_yf, "yfinance", start, end)
+        count = conn.execute("SELECT count(*) FROM fact_price_eod").fetchone()[0]
+
+    assert count == 2  # both sources survive
+
+
+def test_load_empty_frame_returns_zero(tmp_path: Path):
+    db = tmp_path / "store.duckdb"
+    create_store(db)
+
+    with get_connection(db, read_only=False) as conn:
+        rows = _load(
+            conn,
+            pl.DataFrame(schema={"symbol": pl.Utf8, "trade_date": pl.Date}),
+            "yfinance",
+            date(2024, 1, 1),
+            date(2024, 1, 31),
+        )
+    assert rows == 0
+
+
+# ── knowledge_date invariant ──────────────────────────────────────────────────
+
+def test_knowledge_date_equals_trade_date_in_store(tmp_path: Path):
+    db = tmp_path / "store.duckdb"
+    create_store(db)
+    frame = _make_price_frame(trade_date=date(2024, 3, 15))
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame, "yfinance", date(2024, 3, 1), date(2024, 3, 31))
+        row = conn.execute(
+            "SELECT trade_date, knowledge_date FROM fact_price_eod"
+        ).fetchone()
+
+    assert row[0] == row[1], "knowledge_date must equal trade_date (B1 req 4)"
+
+
+# ── Halt flag ─────────────────────────────────────────────────────────────────
+
+def test_halt_flag_stored_correctly(tmp_path: Path):
+    db = tmp_path / "store.duckdb"
+    create_store(db)
+
+    frame = _make_price_frame()
+    frame = frame.with_columns(pl.lit(True).alias("is_halted"))
+
+    with get_connection(db, read_only=False) as conn:
+        _load(conn, frame, "yfinance", date(2024, 1, 1), date(2024, 1, 31))
+        halted = conn.execute("SELECT is_halted FROM fact_price_eod").fetchone()[0]
+
+    assert halted is True

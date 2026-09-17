@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from mqf.data.store.reader import DuckDBAsOfReader
@@ -22,13 +22,15 @@ def _store(tmp_path: Path) -> Path:
         )
         conn.execute(
             "INSERT INTO fact_announcement "
-            "(announcement_id, symbol, published_at, category, title_en, knowledge_date, ingested_at) "
+            "(announcement_id, symbol, published_at, category, title_en, knowledge_date, "
+            " ingested_at) "
             "VALUES ('A1', 'PTT', '2024-01-03 09:00:00', 'GEN', 'Test notice', '2024-01-03', "
             " '2024-01-03 09:00:00')"
         )
         conn.execute(
             "INSERT INTO fact_announcement "
-            "(announcement_id, symbol, published_at, category, title_en, knowledge_date, ingested_at) "
+            "(announcement_id, symbol, published_at, category, title_en, knowledge_date, "
+            " ingested_at) "
             "VALUES ('A2', 'AOT', '2024-01-04 09:00:00', 'GEN', 'Other notice', '2024-01-04', "
             " '2024-01-04 09:00:00')"
         )
