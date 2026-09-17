@@ -7,16 +7,14 @@ and that the pending_orders queue is cleared after each execution step.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-from decimal import Decimal
+from datetime import date
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock
 
 import polars as pl
-import pytest
 
-from mqf.backtest.engine import run_backtest, _is_rebalance_day
+from mqf.backtest.engine import _is_rebalance_day, run_backtest
 from mqf.backtest.types import DateWindow
 from mqf.config.schema import (
     BacktestRunConfig,
@@ -25,11 +23,9 @@ from mqf.config.schema import (
     LedgerConfig,
     MarketConfig,
     RiskConfig,
-    SizingConfig,
     TaxConfig,
 )
 from mqf.strategy.spec import StrategySpec
-
 
 # ── Config fixtures ───────────────────────────────────────────────────────────
 
@@ -155,16 +151,6 @@ def test_approved_orders_have_next_day_trade_date(tmp_path: Path):
     d1 = date(2024, 1, 3)
     dates = [d0, d1]
     symbols = ["AAA"]
-
-    queued: list[tuple[date, date]] = []  # (signal_date, order_trade_date)
-
-    original_construct = __import__(
-        "mqf.backtest.portfolio", fromlist=["construct"]
-    ).construct
-
-    def spy_construct(targets, state, ctx, risk, cfg, market_cfg):
-        result = original_construct(targets, state, ctx, risk, cfg, market_cfg)
-        return result
 
     spec = _make_spec("daily")
     reader = _make_reader(symbols, dates)

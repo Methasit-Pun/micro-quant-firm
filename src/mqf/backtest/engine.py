@@ -21,15 +21,18 @@ import hashlib
 import json
 import platform
 import sys
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, cast
 
 import polars as pl
 
+from mqf.backtest.execution import simulate_fill_with_market
+from mqf.backtest.ledger import Ledger
+from mqf.backtest.portfolio import construct
+from mqf.backtest.types import CorporateAction, DateWindow
 from mqf.config.schema import (
     BacktestRunConfig,
     CostConfig,
@@ -42,11 +45,7 @@ from mqf.config.schema import (
 )
 from mqf.market.types import MarketContext, PriceBar, Side
 from mqf.risk.engine import DrawdownKillSwitch, RiskEngine
-from mqf.risk.types import ApprovedOrder, PortfolioState, ProposedOrder
-from mqf.backtest.execution import simulate_fill_with_market
-from mqf.backtest.ledger import Ledger
-from mqf.backtest.portfolio import construct
-from mqf.backtest.types import CorporateAction, DateWindow, Fill
+from mqf.risk.types import ApprovedOrder, PortfolioState
 from mqf.strategy.spec import StrategySpec
 
 _CENT = Decimal("0.01")
@@ -151,7 +150,7 @@ def _compute_adv_20(
     for sym, grp in recent.group_by("symbol"):
         vals = grp.sort("date")[col].tail(window)
         if len(vals) > 0:
-            adv[sym[0]] = Decimal(str(round(float(vals.mean()), 2)))
+            adv[sym[0]] = Decimal(str(round(cast(float, vals.mean()), 2)))
     return adv
 
 
@@ -292,7 +291,7 @@ def run_backtest(
                 ledger.apply_corporate_action(ca, d)
 
         # ── 3. Execute pending orders at today's open ─────────────────────
-        newly_queued: list[ApprovedOrder] = []
+
         for order in pending_orders:
             bar = bars_today.get(order.symbol)
             if bar is None:
@@ -347,7 +346,9 @@ def run_backtest(
                     )
                     if fill.qty > 0:
                         ledger.apply_fill(fill, d)
-            kill_orders = risk_engine.check_portfolio(state, ctx)
+            # Drift-only breach check (price moves, not trading); the daily
+            # monitor (J2) surfaces these. Not yet wired into RunArtifact.
+            risk_engine.check_portfolio(state, ctx)
         except DrawdownKillSwitch as ksc:
             # Flatten all positions
             for symbol in ksc.flatten_symbols:
@@ -399,7 +400,7 @@ def run_backtest(
                 w = Decimal("1") / Decimal(max(len(symbols_to_weight), 1))
                 targets = [
                     TargetWeight(sym, w, Decimal(str(sc)))
-                    for sym, sc in zip(symbols_to_weight, scores)
+                    for sym, sc in zip(symbols_to_weight, scores, strict=True)
                 ]
             elif method == "score_weight":
                 total_score = sum(max(float(s), 0) for s in scores) or 1
@@ -409,14 +410,14 @@ def run_backtest(
                         Decimal(str(round(max(float(sc), 0) / total_score, 8))),
                         Decimal(str(sc)),
                     )
-                    for sym, sc in zip(symbols_to_weight, scores)
+                    for sym, sc in zip(symbols_to_weight, scores, strict=True)
                 ]
             else:
                 # inverse_vol — placeholder: equal weight until vol feature available
                 w = Decimal("1") / Decimal(max(len(symbols_to_weight), 1))
                 targets = [
                     TargetWeight(sym, w, Decimal(str(sc)))
-                    for sym, sc in zip(symbols_to_weight, scores)
+                    for sym, sc in zip(symbols_to_weight, scores, strict=True)
                 ]
 
             # ── 8. Construct orders ───────────────────────────────────────
@@ -484,8 +485,15 @@ def run_backtest(
         "total_costs": str(ledger.snapshot(window.end).total_costs),
         "n_trades": str(sum(1 for b in blotter if b.get("fill_qty", 0) > 0)),
         "max_positions": str(
-            max((len([p for p in ph if ph["date"] == d2]) for d2 in set(p["date"] for p in positions_history)), default=0)
-            if positions_history else 0
+            max(
+                (
+                    len([p for p in positions_history if p["date"] == d2])
+                    for d2 in {p["date"] for p in positions_history}
+                ),
+                default=0,
+            )
+            if positions_history
+            else 0
         ),
     }
 

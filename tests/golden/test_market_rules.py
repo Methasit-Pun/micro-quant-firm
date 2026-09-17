@@ -13,7 +13,6 @@ import pytest
 
 from mqf.config.schema import MarketConfig
 from mqf.market.rules import (
-    board_lot,
     daily_price_band,
     is_dynamic_band_active,
     is_tradeable,
@@ -22,7 +21,7 @@ from mqf.market.rules import (
     round_to_tick,
     tick_size,
 )
-from mqf.market.types import MarketContext, PriceBar, Side, TradeabilityResult
+from mqf.market.types import MarketContext, Side
 
 _CFG = MarketConfig.model_validate({
     "board_lot_size": 100,

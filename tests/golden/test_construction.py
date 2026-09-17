@@ -1,7 +1,7 @@
 """F2 golden tests: portfolio construction — sells before buys, lot rounding,
 cash buffer, rebalance tolerance, deterministic tie-breaking.
 
-NAV = 200,000 THB so that 10% target = 20,000 THB > min_economic_notional (~20,576).
+NAV = 200,000 THB so that 10% target = 20,000 THB > min_economic_notional (~2,006).
 Tests use 20% targets (40,000 THB) to stay well above the threshold.
 """
 
@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-
-import pytest
 
 from mqf.backtest.portfolio import construct
 from mqf.backtest.types import ConstructionResult, TargetWeight
@@ -77,7 +75,7 @@ _SIZING_CFG = SizingConfig.model_validate({
 
 _ENGINE = RiskEngine(_RISK_CFG, _COST_CFG, _MARKET_CFG)
 
-# NAV chosen so 20% target > min_economic_notional (~20 576 THB)
+# NAV chosen so 20% target > min_economic_notional (~2,006 THB)
 _NAV = Decimal("200000")
 _PRICE = Decimal("50.00")
 # 20% * 200 000 = 40 000 THB; one lot = 5 000 THB → 8 lots = 800 shares
@@ -198,7 +196,8 @@ def test_rebalance_tolerance_skips_small_drift():
 
 def test_rebalance_tolerance_triggers_on_large_drift():
     # NAV=300 000; hold 800 AAA = 40 000 = 13% weight; target 40% → 200% drift >> 20%
-    # After RSK_POS_WEIGHT resize: max_additional = 30%*300k - 40k = 50k → 1000 shares = 50k > 20576 ✓
+    # After RSK_POS_WEIGHT resize: max_additional = 30%*300k - 40k = 50k
+    # → 1000 shares = 50k > min_economic_notional (~2,006 THB) ✓
     big_nav = Decimal("300000")
     positions = {"AAA": Position("AAA", _TARGET_QTY, _PRICE, _D)}
     state = _state(nav=big_nav, positions=positions, cash=Decimal("260000"))

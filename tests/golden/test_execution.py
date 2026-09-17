@@ -9,10 +9,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-import pytest
-
 from mqf.backtest.execution import simulate_fill_with_market
-from mqf.backtest.types import Fill
 from mqf.config.schema import CostConfig, ExecutionConfig, MarketConfig
 from mqf.market.types import MarketContext, PriceBar, Side
 from mqf.risk.types import ApprovedOrder

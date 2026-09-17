@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Literal, Mapping
+from typing import Any, Literal
 
 from mqf.market.costs import CostBreakdown
 from mqf.market.types import Side
@@ -68,7 +69,7 @@ class TargetWeight:
 
 @dataclass(frozen=True)
 class ConstructionResult:
-    orders: tuple  # tuple[ProposedOrder, ...]  — avoids circular import
+    orders: tuple[Any, ...]  # tuple[ProposedOrder, ...] — avoids circular import
     unfilled_targets: Mapping[str, str]   # symbol -> reason
     projected_cash: Decimal
     projected_weights: Mapping[str, Decimal]

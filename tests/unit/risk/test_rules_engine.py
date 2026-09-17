@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from mqf.config.schema import CostConfig, MarketConfig, RiskConfig, SizingConfig
+from mqf.config.schema import CostConfig, MarketConfig, RiskConfig
 from mqf.market.types import MarketContext, Side
 from mqf.risk.engine import DrawdownKillSwitch, RiskEngine, RiskError
 from mqf.risk.types import PortfolioState, Position, ProposedOrder
@@ -102,7 +102,9 @@ def _ctx(
     )
 
 
-def _order(qty: int = 100, price: str = "34.50", side: Side = Side.BUY, symbol: str = "AAA") -> ProposedOrder:
+def _order(
+    qty: int = 100, price: str = "34.50", side: Side = Side.BUY, symbol: str = "AAA"
+) -> ProposedOrder:
     return ProposedOrder(
         symbol=symbol,
         side=side,

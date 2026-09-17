@@ -7,15 +7,15 @@ corporate actions. Daily reconciliation raises if NAV doesn't balance.
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Mapping
 
+from mqf.backtest.types import CorporateAction, Fill, LedgerSnapshot, TransactionRecord
 from mqf.config.schema import LedgerConfig, TaxConfig
 from mqf.market.types import Side
 from mqf.risk.types import PortfolioState, Position
-from mqf.backtest.types import CorporateAction, Fill, LedgerSnapshot, TransactionRecord
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0")
@@ -122,7 +122,9 @@ class Ledger:
                 event_type="fill_buy",
                 symbol=fill.symbol,
                 amount=cash_delta,
-                description=f"BUY {fill.qty} {fill.symbol} @ {fill.price:.2f}, cost={total_cost:.2f}",
+                description=(
+                    f"BUY {fill.qty} {fill.symbol} @ {fill.price:.2f}, cost={total_cost:.2f}"
+                ),
             ))
 
         else:  # SELL
@@ -161,7 +163,10 @@ class Ledger:
                 event_type="fill_sell",
                 symbol=fill.symbol,
                 amount=proceeds,
-                description=f"SELL {fill.qty} {fill.symbol} @ {fill.price:.2f}, realised={realised:.2f}",
+                description=(
+                    f"SELL {fill.qty} {fill.symbol} @ {fill.price:.2f}, "
+                    f"realised={realised:.2f}"
+                ),
             ))
 
         if self._cash < -_CENT:
@@ -185,7 +190,10 @@ class Ledger:
                     event_type="dividend",
                     symbol=action.symbol,
                     amount=net_div,
-                    description=f"Cash div {action.symbol}: gross={gross_div:.2f}, tax={tax:.2f}, net={net_div:.2f}",
+                    description=(
+                        f"Cash div {action.symbol}: gross={gross_div:.2f}, "
+                        f"tax={tax:.2f}, net={net_div:.2f}"
+                    ),
                 ))
 
         elif action.action_type in ("stock_dividend", "split"):

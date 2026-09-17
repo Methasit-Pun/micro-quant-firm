@@ -6,15 +6,19 @@ override path — no force=True, no ignore_rules, no disable flag.
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
-from mqf.config.schema import CostConfig, RiskConfig
+from mqf.config.schema import CostConfig, MarketConfig, RiskConfig
 from mqf.market.costs import min_economic_notional
 from mqf.market.rules import board_lot, is_tradeable
-from mqf.config.schema import MarketConfig
 from mqf.market.types import MarketContext, Side
 from mqf.risk.types import Breach, PortfolioState, ProposedOrder, RiskDecision
+
+# Cap used for RSK_MIN_NOTIONAL: a round trip at this notional or above stays
+# within ~5% cost. This is a backstop against degenerate dust orders, not a
+# routine sizing gate — PRD's own worked example (E1) treats a ~2% breakeven
+# on a 5,000 THB position as a normal, if costly, trade at this account size.
+_MIN_NOTIONAL_MAX_COST_BPS = Decimal("500")
 
 
 class RiskError(Exception):
@@ -88,17 +92,23 @@ class RiskEngine:
         if order.side == Side.BUY and state.nav > 0:
             cap_shares_value = state.nav * self._cfg.max_position_weight
             # Current position value
-            current_qty = state.positions[order.symbol].qty if order.symbol in state.positions else 0
+            current_qty = (
+                state.positions[order.symbol].qty if order.symbol in state.positions else 0
+            )
             max_additional_value = cap_shares_value - Decimal(current_qty) * order.ref_price
             if max_additional_value <= 0:
                 binding.append("RSK_POS_WEIGHT")
                 notes.append(f"position already at {self._cfg.max_position_weight:.0%} cap")
-                return RiskDecision(approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes))
+                return RiskDecision(
+                    approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes)
+                )
             max_additional_qty = int(max_additional_value / order.ref_price)
             if max_additional_qty < qty:
                 qty = max_additional_qty
                 binding.append("RSK_POS_WEIGHT")
-                notes.append(f"resized to stay within {self._cfg.max_position_weight:.0%} weight cap")
+                notes.append(
+                    f"resized to stay within {self._cfg.max_position_weight:.0%} weight cap"
+                )
             qty = _align_to_lot(qty, lot)
 
         # ── 6. RSK_MAX_POSITIONS: reject new entries at the cap ───────────
@@ -106,7 +116,9 @@ class RiskEngine:
             if len(state.positions) >= self._cfg.max_positions:
                 binding.append("RSK_MAX_POSITIONS")
                 notes.append(f"already at {self._cfg.max_positions} positions")
-                return RiskDecision(approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes))
+                return RiskDecision(
+                    approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes)
+                )
 
         # ── 7. RSK_LIQUIDITY: position value ≤ pct of 20-day ADV ─────────
         if order.side == Side.BUY:
@@ -136,13 +148,19 @@ class RiskEngine:
                 remaining = max_sector_value - current_sector_value
                 if remaining <= 0:
                     binding.append("RSK_SECTOR")
-                    notes.append(f"sector {sector!r} already at {self._cfg.max_sector_weight:.0%} cap")
-                    return RiskDecision(approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes))
+                    notes.append(
+                        f"sector {sector!r} already at {self._cfg.max_sector_weight:.0%} cap"
+                    )
+                    return RiskDecision(
+                        approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes)
+                    )
                 max_qty_sector = int(remaining / order.ref_price)
                 if max_qty_sector < qty:
                     qty = max_qty_sector
                     binding.append("RSK_SECTOR")
-                    notes.append(f"resized to stay within {self._cfg.max_sector_weight:.0%} sector cap")
+                    notes.append(
+                        f"resized to stay within {self._cfg.max_sector_weight:.0%} sector cap"
+                    )
                 qty = _align_to_lot(qty, lot)
 
         # ── 9. RSK_CASH: cash never negative, gross ≤ 100% NAV ────────────
@@ -174,17 +192,25 @@ class RiskEngine:
             if qty == 0 and pos_qty > 0:
                 qty = pos_qty  # sell whatever we have
 
-        # ── 11. RSK_MIN_NOTIONAL: final notional check (buys only; exits always allowed) ──
-        if qty > 0 and order.side == Side.BUY:
+        # ── 11. RSK_MIN_NOTIONAL: final notional check (buys only) ────────
+        # Runs on the final quantity, after every resize and lot-realignment
+        # above (a cap rarely lands on a lot boundary, and lot-rounding alone
+        # can take an order to zero). Skipped only when qty is already zero
+        # *and* an earlier rule already explains why — otherwise a dust order
+        # that no other rule caught would be rejected with no label at all.
+        if order.side == Side.BUY and (qty > 0 or not binding):
             notional = Decimal(qty) * order.ref_price
-            min_notional = min_economic_notional(self._cost_cfg, Decimal("50"))
+            min_notional = min_economic_notional(self._cost_cfg, _MIN_NOTIONAL_MAX_COST_BPS)
             if notional < min_notional:
                 binding.append("RSK_MIN_NOTIONAL")
                 notes.append(
                     f"notional {notional:.2f} THB below min economic notional "
-                    f"{min_notional:.2f} THB (cost would exceed ~50 bps)"
+                    f"{min_notional:.2f} THB "
+                    f"(cost would exceed ~{_MIN_NOTIONAL_MAX_COST_BPS} bps)"
                 )
-                return RiskDecision(approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes))
+                return RiskDecision(
+                    approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes)
+                )
 
         return RiskDecision(
             approved_qty=qty,
@@ -219,7 +245,10 @@ class RiskEngine:
                         symbol=symbol,
                         current_value=weight,
                         limit=self._cfg.max_position_weight,
-                        note=f"{symbol} weight {weight:.1%} exceeds cap {self._cfg.max_position_weight:.0%}",
+                        note=(
+                            f"{symbol} weight {weight:.1%} exceeds cap "
+                            f"{self._cfg.max_position_weight:.0%}"
+                        ),
                     )
                 )
 
@@ -233,7 +262,10 @@ class RiskEngine:
                             symbol=symbol,
                             current_value=pnl_pct,
                             limit=self._cfg.stop_loss_pct,
-                            note=f"{symbol} P&L {pnl_pct:.1%} triggered stop at {self._cfg.stop_loss_pct:.0%}",
+                            note=(
+                                f"{symbol} P&L {pnl_pct:.1%} triggered stop at "
+                                f"{self._cfg.stop_loss_pct:.0%}"
+                            ),
                         )
                     )
 
@@ -247,7 +279,10 @@ class RiskEngine:
                         symbol=None,
                         current_value=drawdown,
                         limit=self._cfg.drawdown_kill_switch_pct,
-                        note=f"portfolio drawdown {drawdown:.1%} exceeded kill-switch {self._cfg.drawdown_kill_switch_pct:.0%}",
+                        note=(
+                            f"portfolio drawdown {drawdown:.1%} exceeded kill-switch "
+                            f"{self._cfg.drawdown_kill_switch_pct:.0%}"
+                        ),
                     )
                 )
 
@@ -257,7 +292,9 @@ class RiskEngine:
             sector = ctx.sector.get(symbol)
             if sector:
                 price = ctx.prev_close.get(symbol, pos.avg_cost)
-                sector_values[sector] = sector_values.get(sector, Decimal("0")) + Decimal(pos.qty) * price
+                sector_values[sector] = (
+                    sector_values.get(sector, Decimal("0")) + Decimal(pos.qty) * price
+                )
         for sector, value in sector_values.items():
             weight = value / state.nav
             if weight > self._cfg.max_sector_weight:
@@ -267,7 +304,10 @@ class RiskEngine:
                         symbol=None,
                         current_value=weight,
                         limit=self._cfg.max_sector_weight,
-                        note=f"sector {sector!r} weight {weight:.1%} exceeds cap {self._cfg.max_sector_weight:.0%}",
+                        note=(
+                            f"sector {sector!r} weight {weight:.1%} exceeds cap "
+                            f"{self._cfg.max_sector_weight:.0%}"
+                        ),
                     )
                 )
 

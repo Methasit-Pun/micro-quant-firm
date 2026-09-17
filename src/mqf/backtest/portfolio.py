@@ -6,15 +6,15 @@ cash buffer reserved, turnover minimisation, deterministic tie-breaking.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
-from typing import Sequence
 
+from mqf.backtest.types import ConstructionResult, TargetWeight
 from mqf.config.schema import MarketConfig, SizingConfig
 from mqf.market.rules import board_lot, lots_affordable
 from mqf.market.types import MarketContext, Side
 from mqf.risk.engine import RiskEngine
 from mqf.risk.types import PortfolioState, ProposedOrder
-from mqf.backtest.types import ConstructionResult, TargetWeight
 
 
 def _current_weight(symbol: str, state: PortfolioState, ctx: MarketContext) -> Decimal:
@@ -94,13 +94,13 @@ def construct(
             continue
         if _within_tolerance(current_w, tw.weight, cfg.rebalance_tolerance):
             continue
-        pos = state.positions.get(tw.symbol)
-        if pos is None:
+        existing_pos = state.positions.get(tw.symbol)
+        if existing_pos is None:
             continue
-        price = ctx.prev_close.get(tw.symbol, pos.avg_cost)
+        price = ctx.prev_close.get(tw.symbol, existing_pos.avg_cost)
         lot = board_lot(tw.symbol, price, market_cfg)
         target_qty = int((nav * tw.weight) // (Decimal(lot) * price)) * lot
-        sell_qty = ((pos.qty - target_qty) // lot) * lot
+        sell_qty = ((existing_pos.qty - target_qty) // lot) * lot
         if sell_qty <= 0:
             continue
         proposed = ProposedOrder(
@@ -144,8 +144,8 @@ def construct(
         if _within_tolerance(current_w, tw.weight, cfg.rebalance_tolerance):
             continue
 
-        pos = state.positions.get(tw.symbol)
-        current_qty = pos.qty if pos else 0
+        existing_pos = state.positions.get(tw.symbol)
+        current_qty = existing_pos.qty if existing_pos else 0
         lot = board_lot(tw.symbol, price, market_cfg)
         lot_cost = Decimal(lot) * price
         if lot_cost <= 0:

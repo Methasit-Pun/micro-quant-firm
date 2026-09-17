@@ -9,15 +9,11 @@ from __future__ import annotations
 import ast
 import inspect
 import warnings
-from datetime import date
 from decimal import Decimal
-
-import pytest
 
 import mqf.market.costs as _costs_module
 from mqf.config.schema import CostConfig
 from mqf.market.costs import (
-    CostBreakdown,
     breakeven_move_pct,
     cost_of_day,
     cost_of_side,
@@ -204,7 +200,10 @@ def test_stale_config_emits_warning():
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         cost_of_side(100, Decimal("50.00"), Side.BUY, stale_cfg)
-    assert any("out of date" in str(warning.message).lower() or "verified_on" in str(warning.message) for warning in w)
+    assert any(
+        "out of date" in str(warning.message).lower() or "verified_on" in str(warning.message)
+        for warning in w
+    )
 
 
 # ── No float in the module (annotation-level check) ──────────────────────────

@@ -6,7 +6,7 @@ the layer hierarchy and backtest imports from risk).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 

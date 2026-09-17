@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from mqf.backtest.types import Fill
 from mqf.config.schema import CostConfig, ExecutionConfig
 from mqf.market.costs import cost_of_side
 from mqf.market.rules import daily_price_band, round_to_tick
 from mqf.market.types import MarketContext, PriceBar, Side
 from mqf.risk.types import ApprovedOrder
-from mqf.backtest.types import Fill
 
 
 def simulate_fill(
@@ -53,13 +53,9 @@ def simulate_fill(
         )
 
     # ── Reference price ────────────────────────────────────────────────────
-    from mqf.config.schema import MarketConfig  # imported here to avoid top-level circular
-    mkt_cfg_proxy = ctx  # we need MarketConfig for round_to_tick; get from order.ref_price tick
-    # We'll do tick rounding using the order's ref_price as the tick anchor.
-    # The actual MarketConfig must be supplied by the caller; use a workaround:
-    # round_to_tick needs MarketConfig — pass it via a closure trick.
-    # Since we can't carry cfg through context cleanly, we use a simple heuristic:
-    # round reference price to bar.open tick by approximation.
+    # No MarketConfig here, so tick rounding is only approximate (see
+    # _estimate_tick below). Prefer simulate_fill_with_market when a
+    # MarketConfig is available, for exact tick rounding and band edges.
     ref_price = bar.open  # default next_open
 
     # ── Slippage ───────────────────────────────────────────────────────────
@@ -170,7 +166,7 @@ def simulate_fill_with_market(
     Prefer this over simulate_fill when MarketConfig is available.
     """
     from mqf.config.schema import MarketConfig as MCfg
-    from mqf.market.rules import daily_price_band, tick_size
+    from mqf.market.rules import tick_size
 
     assert isinstance(market_cfg, MCfg)
 
@@ -196,7 +192,9 @@ def simulate_fill_with_market(
         spread_component = t / 2
         adv = ctx.adv_20.get(order.symbol, Decimal("0"))
         order_value = Decimal(order.approved_qty) * ref_price
-        impact_component = cfg.impact_k * (order_value / adv) * ref_price if adv > 0 else Decimal("0")
+        impact_component = (
+            cfg.impact_k * (order_value / adv) * ref_price if adv > 0 else Decimal("0")
+        )
         slippage = spread_component + impact_component
 
     if order.side == Side.BUY:

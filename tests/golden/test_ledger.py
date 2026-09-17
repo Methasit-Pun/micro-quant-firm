@@ -11,19 +11,20 @@ from decimal import Decimal
 
 import pytest
 
-from mqf.config.schema import LedgerConfig, TaxConfig
-from mqf.backtest.ledger import Ledger, LedgerError, ReconciliationError
+from mqf.backtest.ledger import Ledger, LedgerError
 from mqf.backtest.types import CorporateAction, Fill
+from mqf.config.schema import LedgerConfig, TaxConfig
 from mqf.market.costs import CostBreakdown
 from mqf.market.types import Side
-from mqf.risk.types import Position
 
 _D0 = date(2024, 1, 2)
 _D1 = date(2024, 1, 3)
 _D2 = date(2024, 1, 4)
 _D3 = date(2024, 1, 5)
 
-_LEDGER_CFG = LedgerConfig.model_validate({"cost_basis_method": "average_cost", "settlement_days": 2})
+_LEDGER_CFG = LedgerConfig.model_validate(
+    {"cost_basis_method": "average_cost", "settlement_days": 2}
+)
 _TAX_CFG = TaxConfig.model_validate({"dividend_withholding_rate": "0.10"})
 
 _ZERO_COST = CostBreakdown(
@@ -104,6 +105,7 @@ def test_split_doubles_qty():
     ledger.apply_corporate_action(split, _D1)
     pos = ledger.state.positions["AAA"]
     assert pos.qty == 200
+    assert ledger.state.nav == nav_before
 
 
 def test_split_halves_avg_cost():
