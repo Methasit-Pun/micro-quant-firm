@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 
 import pytest
 
@@ -19,7 +18,6 @@ from mqf.market.calendar import (
     trading_day_offset,
     trading_days_between,
 )
-
 
 # ── Fixture helpers ────────────────────────────────────────────────────────────
 

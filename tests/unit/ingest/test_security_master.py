@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import polars as pl
@@ -16,7 +16,6 @@ from mqf.data.ingest.security_master import (
     ingest_security_master_from_frame,
 )
 from mqf.data.store.schema import create_store, get_connection
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -35,7 +34,7 @@ def _make_security_row(
             "delisting_date": [delisting_date],
             "source": ["csv_import"],
             "knowledge_date": [knowledge_date],
-            "ingested_at": [datetime.now(timezone.utc)],
+            "ingested_at": [datetime.now(UTC)],
         }
     )
 
@@ -161,6 +160,7 @@ def test_as_of_returns_latest_version_on_or_before_date(tmp_path: Path):
 
 def test_check_symbol_reuse_warns_when_active_and_delisted():
     from unittest.mock import patch
+
     import mqf.data.ingest.security_master as sm_mod
 
     frame = pl.DataFrame(
@@ -179,6 +179,7 @@ def test_check_symbol_reuse_warns_when_active_and_delisted():
 
 def test_check_symbol_reuse_no_warning_for_single_active():
     from unittest.mock import patch
+
     import mqf.data.ingest.security_master as sm_mod
 
     frame = pl.DataFrame(

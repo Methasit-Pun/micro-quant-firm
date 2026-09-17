@@ -12,7 +12,6 @@ import pytest
 
 from mqf.strategy.expression import ExpressionError, validate_expression
 
-
 _NAMES = frozenset({"rev_z_21", "adv_20", "vol_63", "foreign_net_z_60"})
 
 

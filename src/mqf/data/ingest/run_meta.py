@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import duckdb
@@ -38,7 +38,7 @@ def start_run(
         INSERT INTO meta_ingest_run (run_id, source, dataset, started_at, status, params)
         VALUES (?, ?, ?, ?, 'running', ?)
         """,
-        [run_id, source, dataset, datetime.now(timezone.utc), json.dumps(params or {})],
+        [run_id, source, dataset, datetime.now(UTC), json.dumps(params or {})],
     )
 
 
@@ -54,7 +54,7 @@ def finish_run(
         SET finished_at = ?, rows_written = ?, status = 'completed'
         WHERE run_id = ?
         """,
-        [datetime.now(timezone.utc), rows_written, run_id],
+        [datetime.now(UTC), rows_written, run_id],
     )
 
 
@@ -70,7 +70,7 @@ def fail_run(
         SET finished_at = ?, status = 'failed', error = ?
         WHERE run_id = ?
         """,
-        [datetime.now(timezone.utc), error[:2000], run_id],
+        [datetime.now(UTC), error[:2000], run_id],
     )
 
 

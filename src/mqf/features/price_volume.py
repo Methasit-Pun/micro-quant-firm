@@ -19,9 +19,10 @@ Features implemented:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Mapping
+from typing import Any
 
 import polars as pl
 
@@ -31,7 +32,6 @@ from mqf.features.helpers import (
     rolling_max,
     rolling_mean,
     rolling_std,
-    rolling_sum,
 )
 from mqf.features.registry import register
 
@@ -39,7 +39,7 @@ from mqf.features.registry import register
 def _per_symbol(panel: Panel, func: Any) -> pl.DataFrame:
     """Apply ``func(group_df) -> pl.Series`` per symbol, return stacked result."""
     results = []
-    for symbol, grp in panel.sort(["symbol", "date"]).group_by("symbol", maintain_order=True):
+    for _symbol, grp in panel.sort(["symbol", "date"]).group_by("symbol", maintain_order=True):
         col = func(grp)
         results.append(grp.select(["date", "symbol"]).with_columns(col))
     if not results:
@@ -67,7 +67,7 @@ def _make_trailing_return(n: int) -> type[Feature]:
         def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
             """Trailing n-day total return using adjusted close."""
             rows = []
-            for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+            for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
                 "symbol", maintain_order=True
             ):
                 closes = grp["close"]
@@ -80,7 +80,7 @@ def _make_trailing_return(n: int) -> type[Feature]:
             return pl.concat(rows)
 
     _TrailingReturn.__name__ = f"TrailingReturn{n}d"
-    return _TrailingReturn  # type: ignore[return-value]
+    return _TrailingReturn
 
 
 _ret_1d = _make_trailing_return(1)
@@ -112,7 +112,7 @@ class Momentum12m1m:
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             closes = grp["close"]
@@ -152,18 +152,18 @@ class ReversalZ21:
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             closes = grp["close"]
-            n: int = self.params.get("n", 21)  # type: ignore[assignment]
+            n: int = self.params.get("n", 21)
             ret = pct_change(closes, n)
             rows.append(grp.select(["date", "symbol"]).with_columns(ret.alias("_ret")))
         if not rows:
             return pl.DataFrame({"date": [], "symbol": [], self.name: []})
         all_rets = pl.concat(rows)
 
-        winsorize: float | None = self.params.get("winsorize")  # type: ignore[assignment]
+        winsorize: float | None = self.params.get("winsorize")
 
         mean_expr = pl.col("_ret").mean().over("date")
         std_expr = pl.col("_ret").std(ddof=1).over("date")
@@ -196,9 +196,9 @@ class ZscorePrice60:
     market_feature: bool = False
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
-        n: int = self.params.get("n", 60)  # type: ignore[assignment]
+        n: int = self.params.get("n", 60)
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             closes = grp["close"]
@@ -232,7 +232,7 @@ def _make_vol(n: int) -> type[Feature]:
 
         def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
             rows = []
-            for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+            for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
                 "symbol", maintain_order=True
             ):
                 closes = grp["close"]
@@ -248,7 +248,7 @@ def _make_vol(n: int) -> type[Feature]:
             return pl.concat(rows)
 
     _Vol.__name__ = f"Vol{n}d"
-    return _Vol  # type: ignore[return-value]
+    return _Vol
 
 
 _vol_21 = _make_vol(21)
@@ -276,9 +276,9 @@ class ATR14:
     market_feature: bool = False
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
-        n: int = self.params.get("n", 14)  # type: ignore[assignment]
+        n: int = self.params.get("n", 14)
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             high = grp["high"]
@@ -292,7 +292,7 @@ class ATR14:
                 "tr",
                 [
                     max(a, b, c) if a is not None and b is not None and c is not None else None
-                    for a, b, c in zip(hl.to_list(), hpc.to_list(), lpc.to_list())
+                    for a, b, c in zip(hl.to_list(), hpc.to_list(), lpc.to_list(), strict=True)
                 ],
             )
             atr = rolling_mean(tr, n)
@@ -326,7 +326,7 @@ def _make_adv(n: int) -> type[Feature]:
 
         def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
             rows = []
-            for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+            for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
                 "symbol", maintain_order=True
             ):
                 value = grp["value_thb"]
@@ -339,7 +339,7 @@ def _make_adv(n: int) -> type[Feature]:
             return pl.concat(rows)
 
     _ADV.__name__ = f"ADV{n}d"
-    return _ADV  # type: ignore[return-value]
+    return _ADV
 
 
 _adv_20 = _make_adv(20)
@@ -363,9 +363,9 @@ class DistFromHigh252:
     market_feature: bool = False
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
-        n: int = self.params.get("n", 252)  # type: ignore[assignment]
+        n: int = self.params.get("n", 252)
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             close = grp["close"]
@@ -395,7 +395,7 @@ class GapOpen:
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             open_ = grp["open"]
@@ -425,7 +425,7 @@ class RangePct:
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             rng = (grp["high"] - grp["low"]) / grp["close"]
@@ -452,9 +452,9 @@ class UpDaysRatio21:
     market_feature: bool = False
 
     def compute(self, panel: Panel, as_of: date) -> pl.DataFrame:  # noqa: ARG002
-        n: int = self.params.get("n", 21)  # type: ignore[assignment]
+        n: int = self.params.get("n", 21)
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by(
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by(
             "symbol", maintain_order=True
         ):
             daily_ret = pct_change(grp["close"], 1)

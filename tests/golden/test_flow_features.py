@@ -135,7 +135,6 @@ def test_flow_regime_classifies_buying_period() -> None:
 
     feat = FlowRegime()
     result = feat.compute(_FLOW_FIXTURE, date.today())
-    base = date(2022, 1, 3)
     # After warm-up (day 61+), check that we have FOREIGN_BUYING during buying period
     # (Note: days 0-49 are buying but z-score needs 60-day window)
     if result.is_empty():

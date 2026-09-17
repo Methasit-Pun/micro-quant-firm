@@ -13,7 +13,7 @@ Usage
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from mqf.features.base import Feature
 
@@ -66,8 +66,8 @@ def instantiate_feature(name: str, params: dict[str, Any] | None = None) -> Feat
     """Instantiate a registered feature, passing ``params`` to its constructor."""
     cls = get_feature(name)
     if params:
-        return cls(**params)  # type: ignore[return-value]
-    return cls()  # type: ignore[return-value]
+        return cast(Feature, cls(**params))
+    return cast(Feature, cls())
 
 
 def all_features() -> dict[str, type[Any]]:

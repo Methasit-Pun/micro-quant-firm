@@ -7,12 +7,12 @@ The harness must:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, Mapping
+from typing import Any
 
 import polars as pl
-import pytest
 
 from mqf.features.engine import leakage_test
 
@@ -65,7 +65,7 @@ class _CleanReturnFeature:
 
     def compute(self, panel: pl.DataFrame, as_of: date) -> pl.DataFrame:
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by("symbol", maintain_order=True):
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by("symbol", maintain_order=True):
             closes = grp["close"]
             ret = closes / closes.shift(1) - 1.0
             rows.append(grp.select(["date", "symbol"]).with_columns(ret.alias(self.name)))
@@ -89,7 +89,7 @@ class _LeakyFeature:
 
     def compute(self, panel: pl.DataFrame, as_of: date) -> pl.DataFrame:
         rows = []
-        for symbol, grp in panel.sort(["symbol", "date"]).group_by("symbol", maintain_order=True):
+        for _symbol, grp in panel.sort(["symbol", "date"]).group_by("symbol", maintain_order=True):
             closes = grp["close"]
             # THIS IS WRONG — shift(-1) reads the future
             next_close = closes.shift(-1)
@@ -136,7 +136,6 @@ def test_leakage_harness_fails_for_leaky_feature() -> None:
     cut = date(2022, 1, 3) + timedelta(days=30)
     full_reader = _StubReader(panel)
     restricted_reader = _RestrictedReader(panel, cap_date=cut)
-    universe = pl.DataFrame({"symbol": ["S0", "S1"]})
     feat = _LeakyFeature()
     start = date(2022, 1, 3)
 

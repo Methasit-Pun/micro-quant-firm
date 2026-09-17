@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import pytest
+from pydantic import ValidationError
 
 import mqf.features  # noqa: F401 — populate feature registry
-
 from mqf.strategy.spec import StrategySpec, validate_spec_against_registry
-
 
 _VALID_SPEC_DATA = {
     "id": "test_reversal_v1",
@@ -79,7 +77,7 @@ def test_same_close_execution_rejected() -> None:
 
 def test_unknown_key_in_spec_is_error() -> None:
     data = {**_VALID_SPEC_DATA, "unknown_field_xyz": "should_fail"}
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         StrategySpec.model_validate(data)
 
 
@@ -128,11 +126,6 @@ def test_param_grid_current_value_not_in_grid_fails() -> None:
 
 
 def test_validate_against_registry_unknown_feature() -> None:
-    data = {
-        **_VALID_SPEC_DATA,
-        "features": [{"name": "nonexistent_feature_abc"}],
-        "signal": {"expression": "nonexistent_feature_abc", "filters": []},
-    }
     # Signal expression validation happens first (expression references feature)
     # so let's build a spec that passes expression check but fails registry check
     data2 = {

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import polars as pl
@@ -10,7 +10,6 @@ import pytest
 
 from mqf.data.ingest.prices import _load, _transform
 from mqf.data.store.schema import create_store, get_connection
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -37,7 +36,7 @@ def _make_price_frame(
             "floor": [None],
             "source": [source],
             "knowledge_date": [trade_date],
-            "ingested_at": [datetime.now(timezone.utc)],
+            "ingested_at": [datetime.now(UTC)],
         }
     )
 

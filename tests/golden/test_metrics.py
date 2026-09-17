@@ -60,7 +60,7 @@ def _make_blotter(n_trades: int = 20) -> pl.DataFrame:
 
 @pytest.mark.golden
 def test_cagr_correct_for_constant_return() -> None:
-    """10bps/day for 246 nav points (= 245 daily returns = 1 SET trading year) → CAGR = total_return."""
+    """10bps/day over 246 nav points (245 returns = 1 SET year) → CAGR = total_return."""
     # n_days=246 gives 246 nav points → 245 daily-return intervals → exactly 1 year.
     curve = _make_equity_curve(n_days=246, daily_return=0.001)
     cfg = MetricsConfig(trading_days_per_year=245)

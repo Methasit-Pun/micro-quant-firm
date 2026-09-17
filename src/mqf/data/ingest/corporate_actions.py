@@ -19,8 +19,9 @@ window replaces existing rows with newer data.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import polars as pl
@@ -217,8 +218,8 @@ def ingest_corporate_actions_from_frame(
     typed = _transform(frame, source_id)
     if typed.height == 0:
         return 0
-    start = typed["ex_date"].min()
-    end = typed["ex_date"].max()
+    start = cast(date, typed["ex_date"].min())
+    end = cast(date, typed["ex_date"].max())
     return _load(conn, typed, start, end)
 
 
@@ -292,7 +293,7 @@ def _transform(frame: pl.DataFrame, source_id: str) -> pl.DataFrame:
     if frame.height == 0:
         return _empty_fact_frame()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     result = frame.with_columns(
         [

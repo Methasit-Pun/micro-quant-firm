@@ -20,7 +20,6 @@ from mqf.data.ingest.corporate_actions import (
 )
 from mqf.data.store.schema import create_store, get_connection
 
-
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 _ACTIONS = [
@@ -164,7 +163,9 @@ def test_load_replaces_value_on_rerun(tmp_path: Path):
 
     with get_connection(db, read_only=False) as conn:
         _load(conn, _transform(raw_v2, "manual"), date(2024, 4, 1), date(2024, 4, 30))
-        val = conn.execute("SELECT value FROM fact_corporate_action WHERE symbol='PTT'").fetchone()[0]
+        val = conn.execute(
+            "SELECT value FROM fact_corporate_action WHERE symbol='PTT'"
+        ).fetchone()[0]
 
     assert float(val) == pytest.approx(1.75)
 
