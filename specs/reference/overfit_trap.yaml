@@ -1,0 +1,39 @@
+id: overfit_trap
+hypothesis: >
+  THIS IS A DELIBERATE DATA-MINING ARTIFACT used to test that the validation gate
+  can say no. Parameters (weekly Monday entry, 7-day lookback, top-5 concentration)
+  were selected by exhaustive in-sample search over the full history with no economic
+  rationale. The gate must reject this spec — if it passes, the gate is not finished.
+  Do not promote. Do not trade.
+version: 1
+author: dev3
+created: 2026-09-17
+
+universe: liquid_set
+
+features:
+  - name: adv_20
+
+signal:
+  expression: "adv_20"
+  filters: []
+
+entry:
+  rank: top_n
+  n: 5
+
+exit:
+  rules:
+    - holding_days_gte: 7
+
+rebalance:
+  frequency: weekly
+  day: monday
+  execution: next_open
+
+sizing:
+  method: equal_weight
+  target_positions: 5
+
+params: {}
+param_grid: {}
