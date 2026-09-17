@@ -1,0 +1,9 @@
+# Deliberate, time-boxed exceptions to data quality checks (C3). Empty by default:
+# there is no such thing as a permanent waiver — every entry needs a reason and an
+# expires_on date, and an expired entry stops suppressing (docs/tasks/C3-data-quality-checks.md).
+#
+# - check_id: Q-009
+#   scope: "AAV:2020-01-01..2020-06-30"
+#   reason: "Known SET suspension during restructuring, confirmed against SET announcement."
+#   expires_on: 2026-12-31
+[]

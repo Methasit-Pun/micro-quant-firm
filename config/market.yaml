@@ -1,0 +1,31 @@
+# SET market structure constants (owned by E2 — docs/tasks/E2-market-rules-engine.md).
+#
+# TODO(E2): these are documented DEFAULTS, not confirmed figures. PRD assumption 5
+# requires verification against current SET publications before any capital is
+# committed. This file is the *only* place these constants may be defined
+# (docs/ARCHITECTURE.md §1 principle 4; enforced by tests/unit/test_architecture_contracts.py).
+board_lot_size: 100                # PRD constraint C2
+
+# Tick-size table: a price strictly below `below_thb` trades in units of
+# `tick_thb`. The last row's tick applies to every price >= its `below_thb`
+# as well (the market rules engine, E2, interprets the table this way).
+tick_table:
+  - { below_thb: 2, tick_thb: 0.01 }
+  - { below_thb: 5, tick_thb: 0.02 }
+  - { below_thb: 10, tick_thb: 0.05 }
+  - { below_thb: 25, tick_thb: 0.10 }
+  - { below_thb: 100, tick_thb: 0.25 }
+  - { below_thb: 200, tick_thb: 0.50 }
+  - { below_thb: 400, tick_thb: 1.00 }
+  - { below_thb: 999999, tick_thb: 2.00 }
+
+price_band_pct: 0.30               # PRD constraint C6: +-30% daily ceiling/floor
+dynamic_band_pct: 0.10             # PRD constraint C6: post-2023 dynamic band halt at 10%
+dynamic_band_effective_date: 2023-01-01
+dynamic_band_cooling_days: 1
+symbol_lot_overrides: {}
+source_note: >
+  UNVERIFIED DEFAULT. Transcribed from docs/requirement.md and PRD constraint C6.
+  Confirm the tick table and dynamic price band rule against current SET
+  publications before use (PRD assumption 5, task E2).
+verified_on: 2026-09-17
