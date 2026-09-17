@@ -22,8 +22,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
-from pathlib import Path
 
 import duckdb
 import polars as pl

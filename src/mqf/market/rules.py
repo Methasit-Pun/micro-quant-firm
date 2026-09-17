@@ -7,7 +7,7 @@ implementation so the two can never disagree.
 from __future__ import annotations
 
 from datetime import date
-from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from mqf.config.schema import MarketConfig
 from mqf.market.types import MarketContext, Side, TradeabilityResult

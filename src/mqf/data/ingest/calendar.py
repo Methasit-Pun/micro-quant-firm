@@ -16,7 +16,7 @@ agree; disagreements are logged as quality issues.
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -34,7 +34,6 @@ from mqf.data.store.schema import lake_path
 from mqf.logging import get_logger
 from mqf.market.calendar import (
     CalendarRecord,
-    TradingCalendar,
     build_calendar_from_fixture,
 )
 
