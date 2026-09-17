@@ -1,0 +1,45 @@
+id: reversal_midcap
+hypothesis: >
+  Retail-driven overreaction in liquid SET mid-caps tends to mean-revert over 1 to 3
+  weeks. Short-horizon reversal (negative 21-day return) is used as the entry signal,
+  filtered by liquidity. Positions are held for up to 21 days with a 20% stop loss.
+  This is a plausible-but-unvalidated hypothesis; it exercises the full pipeline.
+version: 1
+author: dev3
+created: 2026-09-17
+
+universe: liquid_set
+
+features:
+  - name: rev_z_21
+  - name: adv_20
+  - name: vol_63
+
+signal:
+  expression: "rev_z_21"
+  filters:
+    - "adv_20 > 10000000"
+
+entry:
+  rank: top_n
+  n: 10
+
+exit:
+  rules:
+    - holding_days_gte: 21
+    - stop_loss_pct: 0.20
+
+rebalance:
+  frequency: weekly
+  day: monday
+  execution: next_open
+
+sizing:
+  method: equal_weight
+  target_positions: 10
+
+
+params:
+  lookback: 21
+param_grid:
+  lookback: [10, 15, 21, 30, 42]

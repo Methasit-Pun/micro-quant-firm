@@ -1,0 +1,36 @@
+id: buy_hold_set50
+hypothesis: >
+  Equal-weight buy-and-hold of all SET50 constituents, rebalancing monthly. This is a
+  correctness fixture, not a tradeable strategy. Its expected return approximates an
+  equal-weighted SET50 index minus modelled transaction costs. Any material deviation
+  indicates an engine error, not a strategy weakness.
+version: 1
+author: dev3
+created: 2026-09-17
+
+universe: liquid_set
+
+features:
+  - name: adv_20
+
+signal:
+  expression: "adv_20"
+  filters: []
+
+entry:
+  rank: top_n
+  n: 20
+
+exit:
+  rules: []
+
+rebalance:
+  frequency: monthly
+  execution: next_open
+
+sizing:
+  method: equal_weight
+  target_positions: 20
+
+params: {}
+param_grid: {}
