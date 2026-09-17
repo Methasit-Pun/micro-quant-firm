@@ -1,0 +1,84 @@
+# Base configuration: paths, store read defaults, quality thresholds, universe presets.
+# See docs/PRD.md §5 (design constraints) and docs/tasks/A2-config-system.md.
+
+paths:
+  store: data/mqf.duckdb
+  lake: data/raw
+  runs: runs
+
+# Consumed by C2 (as_of query layer). Cash-dividend adjustment is a modelling
+# choice, not a fact — recorded here so it is part of every run's config_hash.
+store:
+  dividend_adjusted: true
+  adjust_volume: true
+
+# Consumed by C3 (data quality suite).
+quality:
+  stale_symbol_days: 10
+  crosscheck_tolerance_bps: 50
+
+# Named universe filter presets (C4). A StrategySpec references one by name
+# instead of inlining thresholds. Affordability at 50,000 THB capital and a
+# 15% per-name cap means one board lot must cost under ~7,500 THB — see
+# docs/tasks/C4-universe-builder.md and RiskConfig.max_position_weight below.
+universes:
+  liquid_set:
+    min_adv_thb: 5000000
+    adv_window: 20
+    min_price_thb: 1.0
+    max_price_thb: 75.0
+    boards: ["SET"]
+    index_member: null
+    min_listing_days: 250
+    exclude_halted: true
+    max_symbols: null
+
+# Consumed by D1 (feature framework).
+features:
+  cache_enabled: false
+  cache_dir: data/cache
+
+# Consumed by H1 (metrics library).
+metrics:
+  # Thai policy rate — update when the Bank of Thailand changes it.
+  risk_free_rate: 0.0175
+  # SET has ~245 trading days per year (not the US 252).
+  trading_days_per_year: 245
+  # One-way traded value divided by average NAV, annualised.
+  turnover_definition: one_way_over_avg_nav
+
+# Execution simulator parameters (E4).
+execution:
+  slippage_model: spread_plus_impact
+  impact_k: "0.1"
+  max_participation_pct: "0.10"
+  unfilled_policy: carry
+  carry_days: 2
+
+# Backtest engine parameters (E3).
+backtest:
+  initial_capital: "50000"
+  execution_timing: next_open
+  delisting_haircut_pct: "0.00"
+  seed: 42
+  signal_lag_days: 1
+
+# Tax parameters for the ledger (E5).
+tax:
+  dividend_withholding_rate: "0.10"
+
+# Ledger bookkeeping parameters (E5).
+ledger:
+  cost_basis_method: average_cost
+  settlement_days: 2
+
+# Data ingestion settings (B1–B5). PRD Q3 resolution: history from 2015-01-01.
+ingest:
+  history_start: "2015-01-01"
+  prices_primary: yfinance
+  prices_crosscheck: null
+  security_master_primary: yfinance
+  corporate_actions_primary: yfinance
+  flows_primary: csv_import
+  calendar_forward_months: 13
+  batch_size: 50

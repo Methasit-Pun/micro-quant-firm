@@ -1,0 +1,42 @@
+# External data source adapters (owned by Epic B tasks — docs/tasks/B1..B5).
+# NFR8: each source records its terms of use and rate limits here; ingest respects
+# published rate limits.
+#
+# B1 decision (PRD Q2): yfinance is the primary price source; csv_import is the
+# primary path for flows (B4) and security master supplements (B2). SET SMART is
+# the secondary crosscheck. See docs/DATA-LIMITATIONS.md for known gaps.
+
+# yfinance — primary source for B1 (prices), B2 (security master stub), B3 (corp actions).
+# LIMITATION: does not include delisted names (survivorship bias risk documented in
+# docs/DATA-LIMITATIONS.md). Returns unadjusted prices with auto_adjust=False.
+yfinance:
+  base_url: null
+  rate_limit_per_minute: 60
+  terms_of_use: >
+    Yahoo Finance data is for personal research only and must not be redistributed.
+    The operator confirms this use complies with Yahoo's Terms of Service before
+    enabling this adapter (PRD assumption 4, NFR8).
+    Ref: https://policies.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/
+  enabled: true
+
+# csv_import — primary source for B4 (investor flows). Operator downloads the daily
+# investor-type breakdown CSV from SET SMART portal and places it in data/raw/csv_import/.
+# Also used as a supplement for B2 (delisted security master records).
+csv_import:
+  base_url: null
+  rate_limit_per_minute: null
+  terms_of_use: >
+    Data downloaded manually from the SET SMART portal (www.set.or.th) under
+    personal research use. The operator confirms this use complies with SET's
+    published data terms before use (PRD assumption 4, NFR8).
+  enabled: true
+
+# set_smart — reserved for future automated fetching (B4 flows, B2 security master).
+# Not enabled in v1; operator downloads CSV manually via csv_import instead.
+set_smart:
+  base_url: "https://www.set.or.th"
+  rate_limit_per_minute: 10
+  terms_of_use: >
+    TODO(B4/B2 v1.1): confirm SET SMART portal automated access terms for
+    investor-flow and security-master data (PRD assumption 4).
+  enabled: false

@@ -1,0 +1,14 @@
+# Hard-coded risk and sizing limits (owned by F1 — docs/tasks/F1-risk-rules-engine.md).
+# Defaults are the PRD §8.6 (FR-R) defaults. No component may bypass these.
+max_position_weight: 0.15          # FR-R1: max weight per name, 15% of book
+max_positions: 15                  # FR-R2
+liquidity_cap_pct_adv: 0.01        # FR-R3: position value <= 1% of 20-day ADV
+max_sector_weight: 0.35            # FR-R4
+stop_loss_pct: -0.20               # FR-R5: per-name stop, fixed % (null disables)
+drawdown_kill_switch_pct: -0.25    # FR-R6
+max_gross_exposure: 1.0            # FR-R7: gross exposure <= 100%, cash never negative
+sizing:
+  cash_buffer_pct: "0.02"
+  rebalance_tolerance: "0.20"
+  settlement_days: 2
+  settlement_available_immediately: false
