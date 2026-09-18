@@ -42,6 +42,7 @@ from mqf.logging import get_logger
 logger = get_logger(__name__)
 
 _SOURCE_ID = "csv_import"
+_BOOTSTRAP_SOURCE_ID = "yfinance_bootstrap"
 _DATASET = "security_master"
 
 # Expected CSV columns (SET SMART format). Operator maps their CSV to these names.
@@ -77,6 +78,10 @@ def ingest_security_master(
 
     path = csv_path or _find_latest_csv(cfg)
     if path is None:
+        if cfg.ingest.security_master_primary == "yfinance":
+            return _bootstrap_from_yfinance(
+                cfg, conn, run_id=run_id, dry_run=dry_run, knowledge_date=kd
+            )
         logger.warning(
             "security_master_no_csv_found",
             hint=(
@@ -177,6 +182,110 @@ def _find_latest_csv(cfg: AppConfig) -> Path | None:
         return None
     csvs = sorted(search_dir.rglob("*.csv"))
     return csvs[-1] if csvs else None
+
+
+_BOOTSTRAP_FIXTURE = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "yfinance_bootstrap_symbols.yaml"
+)
+
+
+def _load_bootstrap_symbols(fixture_path: Path | None = None) -> list[str]:
+    """Read the fallback symbol list used when no security master CSV exists.
+
+    Raises if any entry isn't a plain string: an unquoted ticker like ``TRUE``
+    or ``NO`` parses as a YAML boolean (the "Norway problem"), silently
+    dropping that symbol from every downstream ingest -- caught here loudly
+    instead, at the one place all such entries pass through.
+    """
+    import yaml
+
+    path = fixture_path or _BOOTSTRAP_FIXTURE
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    symbols = list(data["symbols"])
+    non_strings = [s for s in symbols if not isinstance(s, str)]
+    if non_strings:
+        raise ValueError(
+            f"{path} has non-string symbol entries {non_strings!r} -- a ticker like "
+            "TRUE/NO/ON parses as a YAML boolean unless quoted; quote it in the fixture."
+        )
+    return symbols
+
+
+def _bootstrap_from_yfinance(
+    cfg: AppConfig,
+    conn: duckdb.DuckDBPyConnection,
+    *,
+    run_id: str,
+    dry_run: bool,
+    knowledge_date: date,
+) -> IngestResult:
+    """Populate ``dim_security`` from a fixed symbol list via yfinance metadata.
+
+    Fallback used only while no SET SMART CSV is available (see
+    docs/DATA-LIMITATIONS.md §1). Board is hard-coded to SET and listing/
+    delisting dates are unknown (None) -- this is explicitly weaker than a
+    real security master and the B2_DELISTED_COVERAGE warning still fires.
+    """
+    from mqf.data.sources.yfinance_adapter import YFinanceSecurityAdapter
+
+    logger.warning(
+        "security_master_bootstrap_from_yfinance",
+        detail=(
+            "No security master CSV found; bootstrapping dim_security from "
+            f"{_BOOTSTRAP_FIXTURE.name} via yfinance metadata. This is a "
+            "provisional snapshot of currently-listed symbols, not a real "
+            "security master -- see docs/DATA-LIMITATIONS.md."
+        ),
+    )
+    mark_stale_runs_failed(conn, _BOOTSTRAP_SOURCE_ID, _DATASET)
+    symbols = _load_bootstrap_symbols()
+
+    if not dry_run:
+        start_run(
+            conn, run_id, _BOOTSTRAP_SOURCE_ID, _DATASET,
+            {
+                "bootstrap": True,
+                "symbols_count": len(symbols),
+                "knowledge_date": str(knowledge_date),
+            },
+        )
+
+    try:
+        adapter = YFinanceSecurityAdapter()
+        payload = adapter.fetch_info(symbols)
+        typed = _transform_frame(payload.frame, knowledge_date)
+        typed = typed.with_columns(pl.lit(_BOOTSTRAP_SOURCE_ID).alias("source"))
+        symbols_fetched = typed["symbol"].to_list() if typed.height > 0 else []
+
+        if dry_run:
+            logger.info("security_master_bootstrap_dry_run", rows=typed.height)
+            return IngestResult(
+                run_id=run_id, source_id=_BOOTSTRAP_SOURCE_ID, dataset=_DATASET,
+                rows_written=0, symbols_fetched=symbols_fetched, symbols_empty=[],
+                date_start=knowledge_date, date_end=knowledge_date, dry_run=True,
+            )
+
+        lake_payload = RawPayload(
+            source_id=_BOOTSTRAP_SOURCE_ID, dataset=_DATASET,
+            fetch_date=knowledge_date, frame=typed,
+        )
+        _write_lake(cfg, lake_payload)
+
+        rows_written = _load(conn, typed)
+        _check_delisted_coverage(conn)
+
+        finish_run(conn, run_id, rows_written)
+        logger.info("security_master_bootstrap_done", run_id=run_id, rows=rows_written)
+
+        return IngestResult(
+            run_id=run_id, source_id=_BOOTSTRAP_SOURCE_ID, dataset=_DATASET,
+            rows_written=rows_written, symbols_fetched=symbols_fetched, symbols_empty=[],
+            date_start=knowledge_date, date_end=knowledge_date,
+        )
+    except Exception as exc:
+        if not dry_run:
+            fail_run(conn, run_id, str(exc))
+        raise
 
 
 def _load_csv(path: Path, knowledge_date: date) -> RawPayload:

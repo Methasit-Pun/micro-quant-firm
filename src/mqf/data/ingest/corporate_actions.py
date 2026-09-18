@@ -269,7 +269,9 @@ def _merge_supplemental_csv(
             return frame
 
         if "ex_date" in supp.columns:
-            supp = supp.with_columns(pl.col("ex_date").cast(pl.Date, strict=False))
+            supp = supp.with_columns(
+                pl.col("ex_date").cast(pl.Utf8).str.to_date(strict=False)
+            )
 
         supp = supp.filter(
             (pl.col("ex_date") >= pl.lit(start)) & (pl.col("ex_date") <= pl.lit(end))

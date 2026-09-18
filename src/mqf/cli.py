@@ -162,25 +162,96 @@ def _not_implemented(task_id: str, command: str) -> NoReturn:
 # ---------------------------------------------------------------------------
 
 
+_DATA_SOURCE_CHOICES = ("all", "prices", "securities", "corp-actions", "flows", "calendar")
+
+
 @data_app.command("refresh")
 def data_refresh(
     source: Annotated[
         str, typer.Option("--source", help="all|prices|securities|corp-actions|flows|calendar")
     ] = "all",
     since: Annotated[str | None, typer.Option("--since", help="YYYY-MM-DD")] = None,
+    full: Annotated[
+        bool, typer.Option("--full", help="Backfill from history_start, ignoring store state.")
+    ] = False,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Print what would be written; write nothing.")
     ] = False,
 ) -> None:
-    """Ingest data incrementally into the point-in-time store."""
+    """Ingest data (B1-B5) into the point-in-time store."""
     cfg = _load_app_config()
     _emit_hashes(cfg)
-    if since is not None:
-        _parse_date(since, "--since")
+    since_date = _parse_date(since, "--since") if since is not None else None
+    if source not in _DATA_SOURCE_CHOICES:
+        _usage_error(f"--source must be one of {list(_DATA_SOURCE_CHOICES)}, got {source!r}")
     if dry_run:
         typer.echo("dry-run: would refresh source(s) " + source)
         raise typer.Exit(ExitCode.OK)
-    _not_implemented("B1-B5", "data refresh")
+
+    from mqf.data.ingest.calendar import ingest_calendar
+    from mqf.data.ingest.corporate_actions import ingest_corporate_actions
+    from mqf.data.ingest.flows import ingest_flows
+    from mqf.data.ingest.prices import ingest_prices
+    from mqf.data.ingest.security_master import ingest_security_master
+    from mqf.data.sources.base import IngestResult
+    from mqf.data.store.schema import create_store, get_connection
+
+    create_store(cfg.paths.store)
+
+    # Securities before prices (prices resolves its symbol list from
+    # dim_security when none is passed explicitly); calendar last so it can
+    # derive trading days from whatever prices this run just wrote.
+    steps: list[tuple[str, str]] = [
+        ("securities", "securities"),
+        ("prices", "prices"),
+        ("corp-actions", "corp-actions"),
+        ("flows", "flows"),
+        ("calendar", "calendar"),
+    ]
+
+    results: dict[str, IngestResult] = {}
+    try:
+        with get_connection(cfg.paths.store, read_only=False) as conn:
+            for key, label in steps:
+                if source not in ("all", key):
+                    continue
+                if label == "securities":
+                    results[label] = ingest_security_master(cfg, conn)
+                elif label == "prices":
+                    results[label] = ingest_prices(cfg, conn, since=since_date, full=full)
+                elif label == "corp-actions":
+                    results[label] = ingest_corporate_actions(
+                        cfg, conn, since=since_date, full=full
+                    )
+                elif label == "flows":
+                    results[label] = ingest_flows(cfg, conn, since=since_date, full=full)
+                elif label == "calendar":
+                    results[label] = ingest_calendar(cfg, conn)
+    except Exception as exc:
+        _emit_error(f"data refresh failed: {exc}", code=ExitCode.UNEXPECTED_ERROR)
+
+    if state.json_mode:
+        typer.echo(
+            json_module.dumps(
+                {
+                    name: {
+                        "source_id": r.source_id,
+                        "rows_written": r.rows_written,
+                        "symbols_fetched": len(r.symbols_fetched),
+                        "symbols_empty": len(r.symbols_empty),
+                    }
+                    for name, r in results.items()
+                }
+            )
+        )
+    else:
+        for name, r in results.items():
+            typer.echo(
+                f"{name}: {r.rows_written} rows written "
+                f"(source={r.source_id}, symbols_fetched={len(r.symbols_fetched)}, "
+                f"symbols_empty={len(r.symbols_empty)})"
+            )
+    raise typer.Exit(ExitCode.OK)
 
 
 @data_app.command("verify")
@@ -634,9 +705,45 @@ def report_tearsheet(
     run: Annotated[str, typer.Option("--run")],
     format: Annotated[str, typer.Option("--format", help="md|html|both")] = "both",
 ) -> None:
-    """Render a run's tearsheet."""
-    _load_app_config()
-    _not_implemented("H2", "report tearsheet")
+    """Render a run's tearsheet to `reporting.output_dir`."""
+    if format not in ("md", "html", "both"):
+        _usage_error(f"--format must be md|html|both, got {format!r}")
+    cfg = _load_app_config()
+
+    from mqf.reporting.tearsheet import TearsheetError, render_tearsheet
+
+    run_dir = cfg.paths.runs / run
+    try:
+        result = render_tearsheet(
+            run_dir,
+            reporting_cfg=cfg.reporting,
+            app_metrics_cfg=cfg.metrics,
+            store_path=cfg.paths.store,
+        )
+    except TearsheetError as exc:
+        _usage_error(str(exc))
+
+    out_dir = cfg.reporting.output_dir / result.run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    if format in ("md", "both"):
+        md_path = out_dir / "tearsheet.md"
+        md_path.write_text(result.markdown, encoding="utf-8")
+        written.append(md_path)
+    if format in ("html", "both"):
+        html_path = out_dir / "tearsheet.html"
+        html_path.write_text(result.html, encoding="utf-8")
+        written.append(html_path)
+
+    _emit_hashes(cfg)
+    if state.json_mode:
+        typer.echo(
+            json_module.dumps({"run_id": result.run_id, "written": [str(p) for p in written]})
+        )
+    else:
+        for p in written:
+            typer.echo(f"wrote {p}")
+    raise typer.Exit(ExitCode.OK)
 
 
 def run() -> None:

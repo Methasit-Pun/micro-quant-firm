@@ -187,18 +187,6 @@ def adjustment_factors(
     return result
 
 
-def factor_at(factors: pl.DataFrame, symbol: str, trade_date: date) -> float:
-    """The cumulative adjustment factor applicable to `symbol` at `trade_date`.
-
-    Convenience for callers outside the vectorised `apply_adjustment` path
-    (e.g. golden tests asserting a single hand-computed value).
-    """
-    subset = factors.filter((pl.col("symbol") == symbol) & (pl.col("effective_from") > trade_date))
-    if subset.height == 0:
-        return 1.0
-    return float(subset.sort("effective_from").row(0, named=True)["factor"])
-
-
 def apply_adjustment(
     prices: pl.DataFrame,
     factors: pl.DataFrame,

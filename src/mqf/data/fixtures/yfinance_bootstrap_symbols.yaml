@@ -1,0 +1,73 @@
+# Bootstrap symbol list for the security master (B2) when no SET SMART CSV
+# import is available.
+#
+# Context: the primary security-master path is a CSV the operator downloads
+# from the SET SMART portal (docs/DATA-LIMITATIONS.md §1) -- there is no free,
+# automated source for the full SET-listed universe or delisted names. Until
+# the operator supplies that CSV, `ingest_security_master` falls back to this
+# list (only when `config/ingest.yaml` -> `security_master_primary: yfinance`)
+# so the pipeline has real, currently-listed symbols to run against instead
+# of an empty store.
+#
+# This is NOT a SET50/SET100 constituent history and carries no survivorship
+# guarantee -- it reflects a snapshot of large/mid-cap names known to be
+# listed and liquid as of when this file was last updated, not who was
+# listed at any past date. `fact_index_membership` / `UniverseConfig.index_member`
+# (B8) is the mechanism for real point-in-time membership; this file is only
+# a bootstrap so `dim_security` and `fact_price_eod` are not empty.
+#
+# Replace or supplement with a real SET-downloaded CSV as soon as one is
+# available: data/raw/csv_import/security_master/.
+
+symbols:
+  - ADVANC
+  - AOT
+  - AWC
+  - BANPU
+  - BBL
+  - BDMS
+  - BEM
+  - BGRIM
+  - BH
+  - BTS
+  - CBG
+  - CENTEL
+  - COM7
+  - CPALL
+  - CPF
+  - CPN
+  - CRC
+  - DELTA
+  - EA
+  - EGCO
+  - GLOBAL
+  - GPSC
+  - GULF
+  - HMPRO
+  - INTUCH
+  - IVL
+  - KBANK
+  - KCE
+  - KTB
+  - KTC
+  - LH
+  - MINT
+  - MTC
+  - OR
+  - OSP
+  - PTT
+  - PTTEP
+  - PTTGC
+  - RATCH
+  - SAWAD
+  - SCB
+  - SCC
+  - SCGP
+  - SIRI
+  - TIDLOR
+  - TISCO
+  - TOP
+  - "TRUE"  # unquoted TRUE/FALSE/YES/NO/ON/OFF parse as YAML booleans (the Norway problem)
+  - TTB
+  - TU
+  - WHA

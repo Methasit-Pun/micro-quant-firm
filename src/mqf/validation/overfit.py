@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 
@@ -215,6 +216,13 @@ def _rank_avg(values: np.ndarray) -> np.ndarray:
     return ranks
 
 
+def _column_sharpe(data: np.ndarray) -> np.ndarray:
+    """Per-column, per-period Sharpe ratio (mean / std); 0 where std is 0."""
+    mean = data.mean(axis=0)
+    std = data.std(axis=0, ddof=1)
+    return cast(np.ndarray, np.divide(mean, std, out=np.zeros_like(mean), where=std > 0))
+
+
 def probability_of_backtest_overfitting(
     performance_matrix: np.ndarray, n_splits: int = 16
 ) -> PBOResult:
@@ -248,8 +256,8 @@ def probability_of_backtest_overfitting(
         train_data = np.concatenate([blocks[i] for i in train_idx], axis=0)
         test_data = np.concatenate([blocks[i] for i in test_idx], axis=0)
 
-        train_stat = train_data.mean(axis=0)
-        test_stat = test_data.mean(axis=0)
+        train_stat = _column_sharpe(train_data)
+        test_stat = _column_sharpe(test_data)
 
         best_idx = int(np.argmax(train_stat))
         ranks = _rank_avg(test_stat)
