@@ -213,14 +213,11 @@ def _resolve_symbols(
     """Return the list of symbols to fetch, falling back to the security master."""
     if symbols is not None:
         return list(symbols)
-    try:
-        rows = conn.execute(
-            "SELECT DISTINCT symbol FROM dim_security WHERE delisting_date IS NULL "
-            "ORDER BY symbol"
-        ).fetchall()
-        return [r[0] for r in rows]
-    except Exception:
-        return []
+    rows = conn.execute(
+        "SELECT DISTINCT symbol FROM dim_security WHERE delisting_date IS NULL "
+        "ORDER BY symbol"
+    ).fetchall()
+    return [r[0] for r in rows]
 
 
 def _write_lake(cfg: AppConfig, payload: RawPayload) -> None:

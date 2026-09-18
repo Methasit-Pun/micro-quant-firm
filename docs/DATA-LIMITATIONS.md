@@ -38,6 +38,26 @@ bias increases with:
   where constituents are more stable).
 - Strategies that screen for low-price or financially distressed stocks.
 
+### Bootstrap fallback (Dev 2, real-data population)
+
+Until a real security master CSV exists, `ingest_security_master` (and
+therefore `mqf data refresh`) does not simply do nothing: when
+`config/ingest.yaml` → `security_master_primary: yfinance` (the default) and
+no CSV is found under `data/raw/csv_import/security_master/`, it falls back
+to `src/mqf/data/fixtures/yfinance_bootstrap_symbols.yaml` — a fixed list of
+~50 currently-listed, liquid SET large/mid-cap symbols — and populates
+`dim_security` from yfinance `Ticker.info` metadata (source =
+`yfinance_bootstrap`). This is what `mqf data refresh --full` actually ran
+against to populate `data/mqf.duckdb` with real prices (2015-01-01 to
+present), corporate actions, and the trading calendar for ~50 real symbols.
+
+This bootstrap is explicitly **not** a security master: `listing_date` and
+`delisting_date` are always `NULL` (yfinance doesn't provide them), it
+carries no delisted names, and it is a snapshot of today's liquid names, not
+a point-in-time list. The `B2_DELISTED_COVERAGE` warning still fires against
+it. Replace it with a real CSV as soon as one is available — see mitigation
+1 below.
+
 ### Mitigation
 
 1. **Obtain a comprehensive delisted-name list** from the SET SMART portal

@@ -59,7 +59,7 @@ def min_economic_notional(cfg: CostConfig, max_cost_bps: Decimal) -> Decimal:
 
    | Component | Default (unverified) | Basis |
    |---|---|---|
-   | Commission | 0.157% per side | Retail internet tier; **PRD Q1 must confirm** |
+   | Commission | 0.157% per side | Retail internet tier; **PRD Q1 confirmed 2026-09-18** (Cash Balance, online, e-confirmation) |
    | Minimum commission | configurable, per-trade or per-day | Varies by broker; the per-day basis matters at this size |
    | SET trading fee | 0.005% | Per side |
    | TSD clearing fee | 0.001% | Per side |

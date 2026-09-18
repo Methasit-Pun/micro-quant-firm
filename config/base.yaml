@@ -118,6 +118,15 @@ gate:
   max_cost_share: "0.5"
   min_capacity_thb: "50000"
 
+# Tearsheet rendering settings (H2).
+reporting:
+  output_dir: reports
+  # SET composite index symbol, overlaid on the equity curve and used for
+  # beta/alpha/correlation. Best-effort: a tearsheet still renders (without
+  # the overlay, noted explicitly) if this symbol is absent from the store.
+  benchmark_symbol: SET
+  chart_theme: default
+
 # Data ingestion settings (B1–B5). PRD Q3 resolution: history from 2015-01-01.
 ingest:
   history_start: "2015-01-01"

@@ -276,6 +276,14 @@ class UniversePresetConfig(_StrictModel):
     max_symbols: int | None = None
 
 
+class ReportingConfig(_StrictModel):
+    """Tearsheet rendering settings. Consumed by H2."""
+
+    output_dir: Path = Path("reports")
+    benchmark_symbol: str = "SET"
+    chart_theme: str = "default"
+
+
 class AppConfig(_StrictModel):
     """The merged, validated configuration for one run. Every run records its `config_hash`."""
 
@@ -296,6 +304,7 @@ class AppConfig(_StrictModel):
     metrics: MetricsConfig = MetricsConfig()
     validation: ValidationConfig = ValidationConfig()
     gate: GateConfig = GateConfig()
+    reporting: ReportingConfig = ReportingConfig()
 
     def config_hash(self) -> str:
         """SHA-256 of the canonical JSON dump. Stable under key order; sensitive to any value."""

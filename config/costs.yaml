@@ -1,10 +1,14 @@
 # SET retail cash-account cost model (owned by E1 — docs/tasks/E1-cost-model.md).
 #
-# TODO(E1): these are documented DEFAULTS, not confirmed figures. PRD assumption 2
-# and open question Q1 require the operator to confirm the exact broker commission
-# tier and minimum before any capital is committed (docs/PRD.md §12, §13).
-commission_rate: 0.00157          # 0.157%/side — typical low-end online retail tier
-commission_min_thb: 50            # per-trade minimum, broker-dependent; UNVERIFIED
+# Confirmed against the operator's actual broker fee schedule (PRD open question Q1,
+# task E1): Cash Balance account, online self-order via internet, registered for
+# e-confirmation/e-document delivery -> 0.157%/side commission, no minimum fee.
+# (The broker's Cash Collateral / Normal Cash tier is 0.207%/side and its ATS/paper
+# and messenger tiers carry a 100/200 THB per-day-per-account minimum respectively —
+# neither applies to this account, and the per-day minimum basis is not wired into
+# the engine regardless; see run_backtest's UnsupportedCostConfigError guard.)
+commission_rate: 0.00157          # 0.157%/side — Cash Balance, online, e-confirmation
+commission_min_thb: 0             # no minimum fee for this account/delivery combination
 min_commission_basis: per_trade
 trading_fee_rate: 0.00005         # SET trading fee, 0.005%
 clearing_fee_rate: 0.00001        # TSD clearing fee, 0.001%
@@ -12,8 +16,8 @@ regulatory_fee_rate: 0.00001      # SEC regulatory fee, 0.001%
 vat_rate: 0.07                    # 7% VAT, applied to commission
 vat_applies_to: ["commission"]
 source_note: >
-  UNVERIFIED DEFAULT. Rates transcribed from docs/requirement.md and PRD constraint
-  C1 (commission 0.15-0.25%/side + SET trading fee 0.005% + TSD clearing fee 0.001%
-  + regulatory fee 0.001%, VAT 7% on commission). Confirm against the operator's
-  actual broker fee schedule before use (PRD open question Q1, task E1).
-verified_on: 2026-09-17
+  Confirmed against operator's broker fee schedule: Cash Balance account, online
+  internet trading, e-confirmation/e-document delivery registered -> 0.157%/side,
+  no minimum fee. SET trading fee 0.005% + TSD clearing fee 0.001% + regulatory fee
+  0.001%, VAT 7% on commission, per PRD constraint C1.
+verified_on: 2026-09-18

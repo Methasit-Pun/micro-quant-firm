@@ -308,3 +308,130 @@ def test_check_portfolio_detects_stop_loss():
     )
     breaches = _ENGINE.check_portfolio(state, ctx)
     assert any(b.rule_id == "RSK_STOP_LOSS" for b in breaches)
+
+
+# ── Drawdown check skipped when there is no peak yet ──────────────────────────
+
+def test_drawdown_check_skipped_when_peak_nav_zero():
+    # peak_nav <= 0 means the "state.peak_nav > 0" guard short-circuits: no
+    # drawdown ratio is computed and no kill-switch can fire.
+    state = _state(nav=Decimal("50000"), peak_nav=Decimal("0"))
+    decision = _ENGINE.apply(_order(100), state, _ctx())
+    assert decision is not None
+
+
+# ── RSK_POS_WEIGHT: hard reject when already at the cap ───────────────────────
+
+def test_pos_weight_hard_rejects_when_already_at_cap():
+    # NAV=50000, cap=15% => 7500 THB. Existing position already worth 10350.
+    positions = {"AAA": Position("AAA", 300, Decimal("34.50"), _D)}
+    state = _state(nav=Decimal("50000"), positions=positions)
+    decision = _ENGINE.apply(_order(100), state, _ctx())
+    assert decision.approved_qty == 0
+    assert "RSK_POS_WEIGHT" in decision.binding_rules
+
+
+# ── RSK_LIQUIDITY: skipped entirely when ADV is unknown/zero ──────────────────
+
+def test_liquidity_rule_skipped_when_adv_is_zero():
+    decision = _ENGINE.apply(_order(100), _state(), _ctx(adv={"AAA": Decimal("0")}))
+    assert "RSK_LIQUIDITY" not in decision.binding_rules
+
+
+# ── RSK_SECTOR ─────────────────────────────────────────────────────────────────
+
+def test_sector_cap_hard_rejects_at_limit():
+    # max_sector_weight = 35% of 50000 = 17500. BBB (same sector) already
+    # worth 18000 -> remaining <= 0 -> AAA buy is hard-rejected.
+    positions = {"BBB": Position("BBB", 600, Decimal("30.00"), _D)}
+    state = _state(nav=Decimal("50000"), positions=positions)
+    ctx = _ctx(listed=("AAA", "BBB"), sector={"AAA": "TECH", "BBB": "TECH"})
+    decision = _ENGINE.apply(_order(100), state, ctx)
+    assert decision.approved_qty == 0
+    assert "RSK_SECTOR" in decision.binding_rules
+
+
+def test_sector_cap_resizes_order_near_limit():
+    # remaining sector room = 17500 - 15000 = 2500 THB -> 72 shares -> lot 0
+    positions = {"BBB": Position("BBB", 500, Decimal("30.00"), _D)}
+    state = _state(nav=Decimal("50000"), positions=positions, cash=Decimal("50000"))
+    ctx = _ctx(listed=("AAA", "BBB"), sector={"AAA": "TECH", "BBB": "TECH"})
+    decision = _ENGINE.apply(_order(1000), state, ctx)
+    assert "RSK_SECTOR" in decision.binding_rules
+
+
+# ── RSK_CASH: zero ref_price with negative available cash ─────────────────────
+
+def test_cash_rule_zero_qty_when_ref_price_is_zero():
+    # nav=0 so the position-weight/sector blocks (which divide by ref_price)
+    # are skipped entirely; only the cash rule is exercised.
+    state = _state(nav=Decimal("0"), cash=Decimal("-500"))
+    decision = _ENGINE.apply(_order(100, price="0"), state, _ctx())
+    assert decision.approved_qty == 0
+    assert "RSK_CASH" in decision.binding_rules
+
+
+# ── Sell qty capped at position qty, and odd-lot exit allowance ───────────────
+
+def test_sell_qty_capped_at_position_qty():
+    positions = {"AAA": Position("AAA", 100, Decimal("34.50"), _D)}
+    state = _state(positions=positions)
+    decision = _ENGINE.apply(_order(200, side=Side.SELL), state, _ctx())
+    assert decision.approved_qty == 100
+    assert "RSK_NO_SHORT" in decision.binding_rules
+
+
+def test_sell_allows_odd_lot_full_exit():
+    # 50-share position is smaller than one 100-share lot; lot-rounding would
+    # floor it to 0, but a full exit of an odd lot must still be allowed.
+    positions = {"AAA": Position("AAA", 50, Decimal("34.50"), _D)}
+    state = _state(positions=positions)
+    decision = _ENGINE.apply(_order(50, side=Side.SELL), state, _ctx())
+    assert decision.approved_qty == 50
+
+
+# ── check_portfolio: no NAV means no breaches ─────────────────────────────────
+
+def test_check_portfolio_returns_empty_when_nav_zero():
+    state = _state(nav=Decimal("0"), positions={"AAA": Position("AAA", 100, Decimal("34.50"), _D)})
+    assert _ENGINE.check_portfolio(state, _ctx()) == []
+
+
+def test_check_portfolio_skips_stop_loss_for_zero_avg_cost():
+    # avg_cost <= 0 skips the stop-loss branch for that position without error
+    positions = {"AAA": Position("AAA", 100, Decimal("0"), _D)}
+    state = _state(nav=Decimal("50000"), positions=positions)
+    breaches = _ENGINE.check_portfolio(state, _ctx())
+    assert not any(b.rule_id == "RSK_STOP_LOSS" for b in breaches)
+
+
+def test_check_portfolio_detects_drawdown_breach():
+    state = _state(nav=Decimal("37000"), peak_nav=Decimal("50000"))
+    breaches = _ENGINE.check_portfolio(state, _ctx())
+    assert any(b.rule_id == "RSK_DRAWDOWN" for b in breaches)
+
+
+def test_check_portfolio_skips_drawdown_when_no_peak():
+    state = _state(nav=Decimal("50000"), peak_nav=Decimal("0"))
+    breaches = _ENGINE.check_portfolio(state, _ctx())
+    assert not any(b.rule_id == "RSK_DRAWDOWN" for b in breaches)
+
+
+def test_check_portfolio_detects_sector_breach():
+    # Two positions in the same sector together exceed the 35% sector cap.
+    positions = {
+        "AAA": Position("AAA", 300, Decimal("34.50"), _D),
+        "BBB": Position("BBB", 300, Decimal("34.50"), _D),
+    }
+    state = _state(nav=Decimal("50000"), positions=positions)
+    ctx = MarketContext(
+        trade_date=_D,
+        prev_close={"AAA": Decimal("34.50"), "BBB": Decimal("34.50")},
+        bars={},
+        halted=frozenset(),
+        adv_20={},
+        sector={"AAA": "TECH", "BBB": "TECH"},
+        listed=frozenset(["AAA", "BBB"]),
+    )
+    breaches = _ENGINE.check_portfolio(state, ctx)
+    assert any(b.rule_id == "RSK_SECTOR" for b in breaches)

@@ -151,14 +151,11 @@ def _derive_from_prices(
     These rows are marked ``derived = TRUE`` so the operator can see that their
     provenance is weaker than the official holiday schedule.
     """
-    try:
-        rows = conn.execute(
-            "SELECT DISTINCT trade_date FROM fact_price_eod "
-            "WHERE trade_date BETWEEN ? AND ? ORDER BY trade_date",
-            [start, end],
-        ).fetchall()
-    except Exception:
-        return 0
+    rows = conn.execute(
+        "SELECT DISTINCT trade_date FROM fact_price_eod "
+        "WHERE trade_date BETWEEN ? AND ? ORDER BY trade_date",
+        [start, end],
+    ).fetchall()
 
     existing = {r.calendar_date for r in records}
     added = 0
@@ -246,7 +243,7 @@ def _check_price_calendar_consistency(conn: duckdb.DuckDBPyConnection) -> None:
             """
             SELECT p.trade_date, c.is_trading_day
             FROM (SELECT DISTINCT trade_date FROM fact_price_eod) p
-            JOIN dim_trading_calendar c USING (trade_date)
+            JOIN dim_trading_calendar c ON c.calendar_date = p.trade_date
             WHERE NOT c.is_trading_day
             ORDER BY p.trade_date
             LIMIT 50
