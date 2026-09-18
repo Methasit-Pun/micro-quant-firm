@@ -116,6 +116,11 @@ source = ["src/mqf"]
 branch = true
 
 [tool.coverage.report]
+# Repo-wide fail_under is deliberately 0: NFR5's 80% bar applies to
+# backtest/, risk/, and data/store/ specifically, not to modules like the
+# CLI's still-unimplemented stub commands. The three packages are enforced
+# individually in CI (.github/workflows/ci.yml) and via `make coverage-gate`,
+# each with its own --fail-under=80 against this same coverage data.
 fail_under = 0
 show_missing = true
 exclude_lines = [

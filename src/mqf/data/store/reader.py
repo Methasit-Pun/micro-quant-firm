@@ -61,6 +61,8 @@ class AsOfReader(Protocol):
 
     def security_master(self, as_of: date) -> pl.DataFrame: ...
 
+    def index_membership(self, index_name: str, as_of: date) -> frozenset[str]: ...
+
     def trading_days(self, start: date, end: date) -> list[date]: ...
 
     def snapshot_hash(self) -> str: ...
@@ -244,6 +246,27 @@ class DuckDBAsOfReader:
             ).pl()
         logger.debug("security_master_read", rows=df.height, as_of=str(as_of))
         return df
+
+    def index_membership(self, index_name: str, as_of: date) -> frozenset[str]:
+        """Symbols that were members of `index_name` on `as_of` (point-in-time, B8).
+
+        A symbol is a member when `effective_from <= as_of` and either
+        `effective_to IS NULL` (still a member) or `effective_to >= as_of`.
+        Returns an empty set if `fact_index_membership` has no data for this
+        index -- callers must not treat that as "no constraint" (see
+        `mqf.universe.builder`, which is the only intended caller).
+        """
+        with get_connection(self._store_path, read_only=self._read_only) as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT symbol FROM fact_index_membership
+                WHERE index_name = ? AND knowledge_date <= ?
+                  AND effective_from <= ?
+                  AND (effective_to IS NULL OR effective_to >= ?)
+                """,
+                [index_name, as_of, as_of, as_of],
+            ).fetchall()
+        return frozenset(r[0] for r in rows)
 
     def trading_days(self, start: date, end: date) -> list[date]:
         """From `dim_trading_calendar` — never inferred from price-data presence."""

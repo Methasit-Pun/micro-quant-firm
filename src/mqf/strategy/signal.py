@@ -174,6 +174,9 @@ class _PanelReader:
     def security_master(self, as_of: date) -> pl.DataFrame:
         raise NotImplementedError("_PanelReader only serves the price panel it was built from")
 
+    def index_membership(self, index_name: str, as_of: date) -> frozenset[str]:
+        raise NotImplementedError("_PanelReader only serves the price panel it was built from")
+
     def snapshot_hash(self) -> str:
         raise NotImplementedError("_PanelReader only serves the price panel it was built from")
 

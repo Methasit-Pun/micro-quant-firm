@@ -353,23 +353,7 @@ def run_backtest(
             frozenset(bars_today.keys()), frozenset(), trading_days,
         )
 
-        try:
-            stop_orders: list[ApprovedOrder] = []
-            _apply_stop_losses(state, ctx, risk_cfg, ledger, stop_orders, d)
-            # Execute stops immediately (at today's close for stops)
-            for order in stop_orders:
-                bar = bars_today.get(order.symbol)
-                if bar is not None:
-                    fill = simulate_fill(
-                        order, bar, ctx, execution_cfg, cost_cfg, market_cfg
-                    )
-                    if fill.qty > 0:
-                        ledger.apply_fill(fill, d)
-            # Drift-only breach check (price moves, not trading); the daily
-            # monitor (J2) surfaces these. Not yet wired into RunArtifact.
-            risk_engine.check_portfolio(state, ctx)
-        except DrawdownKillSwitch as ksc:
-            # Flatten all positions
+        def _flatten_on_kill_switch(ksc: DrawdownKillSwitch) -> None:
             for symbol in ksc.flatten_symbols:
                 pos = state.positions.get(symbol)
                 if pos and pos.qty > 0:
@@ -385,6 +369,29 @@ def run_backtest(
                         )
                         if fill.qty > 0:
                             ledger.apply_fill(fill, d)
+
+        try:
+            stop_orders: list[ApprovedOrder] = []
+            _apply_stop_losses(state, ctx, risk_cfg, ledger, stop_orders, d)
+            # Execute stops immediately (at today's close for stops)
+            for order in stop_orders:
+                bar = bars_today.get(order.symbol)
+                if bar is not None:
+                    fill = simulate_fill(
+                        order, bar, ctx, execution_cfg, cost_cfg, market_cfg
+                    )
+                    if fill.qty > 0:
+                        ledger.apply_fill(fill, d)
+            # Drift-only breach check (price moves, not trading); the daily
+            # monitor (J2) surfaces these. Not yet wired into RunArtifact.
+            # Note: check_portfolio() reports breaches, it never raises
+            # DrawdownKillSwitch itself -- the actual raise site is
+            # RiskEngine.apply(), reached below via construct() during order
+            # construction. This except clause is kept as a defensive
+            # backstop in case that changes.
+            risk_engine.check_portfolio(state, ctx)
+        except DrawdownKillSwitch as ksc:
+            _flatten_on_kill_switch(ksc)
 
         # ── 5-7. Rebalance: generate signal and target weights ────────────
         if _is_rebalance_day(d, spec, prev_rebalance):
@@ -440,22 +447,32 @@ def run_backtest(
                 ]
 
             # ── 8. Construct orders ───────────────────────────────────────
-            result = construct(targets, state, ctx, risk_engine, sizing_cfg, market_cfg)
+            # RiskEngine.apply() -- called from within construct() and again
+            # below for each of its orders -- is the actual raise site for
+            # DrawdownKillSwitch (not check_portfolio() above); a real
+            # drawdown breach reached only through real data in testing
+            # (synthetic fixtures never moved enough to trigger it) surfaced
+            # that this call site had no matching except, so the kill switch
+            # crashed the backtest instead of flattening positions.
+            try:
+                result = construct(targets, state, ctx, risk_engine, sizing_cfg, market_cfg)
 
-            # ── 9. Queue approved orders for t+1 ─────────────────────────
-            for order in result.orders:
-                decision = risk_engine.apply(order, state, ctx)
-                if decision.approved_qty > 0:
-                    approved = ApprovedOrder(
-                        symbol=order.symbol,
-                        side=order.side,
-                        approved_qty=decision.approved_qty,
-                        ref_price=order.ref_price,
-                        trade_date=d + timedelta(days=1),  # execute t+1
-                        binding_rules=decision.binding_rules,
-                        notes=decision.notes,
-                    )
-                    pending_orders.append(approved)
+                # ── 9. Queue approved orders for t+1 ─────────────────────
+                for order in result.orders:
+                    decision = risk_engine.apply(order, state, ctx)
+                    if decision.approved_qty > 0:
+                        approved = ApprovedOrder(
+                            symbol=order.symbol,
+                            side=order.side,
+                            approved_qty=decision.approved_qty,
+                            ref_price=order.ref_price,
+                            trade_date=d + timedelta(days=1),  # execute t+1
+                            binding_rules=decision.binding_rules,
+                            notes=decision.notes,
+                        )
+                        pending_orders.append(approved)
+            except DrawdownKillSwitch as ksc:
+                _flatten_on_kill_switch(ksc)
 
         # ── 10. Snapshot ──────────────────────────────────────────────────
         state = ledger.state

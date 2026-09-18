@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import time
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 from mqf.data.store.reader import DuckDBAsOfReader
+from mqf.data.store.schema import get_connection
 from mqf.universe.builder import UniverseConfig, build_universe, build_universe_panel
 
 _DEFAULT_CFG = UniverseConfig(

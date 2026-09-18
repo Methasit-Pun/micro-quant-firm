@@ -27,6 +27,7 @@ REJECTION_PRECEDENCE = (
     "NOT_YET_LISTED",
     "DELISTED",
     "WRONG_BOARD",
+    "NOT_INDEX_MEMBER",
     "INSUFFICIENT_HISTORY",
     "MISSING_DATA",
     "HALTED",
@@ -44,7 +45,16 @@ class UniverseConfig:
     min_price_thb: Decimal = Decimal("1.0")
     max_price_thb: Decimal | None = None
     boards: tuple[str, ...] = ("SET",)
-    index_member: str | None = None  # v1.1, requires B8 — not enforced yet
+    # Restricts the universe to point-in-time members of this named index
+    # (e.g. "SET50"), via fact_index_membership (B8) -- the survivorship-bias
+    # mitigation adopted for PRD open question Q2: index constituent history
+    # is verifiable and bounded, unlike the full set of ever-listed SET
+    # stocks, which free sources do not cover completely (see
+    # docs/DATA-LIMITATIONS.md §1). None means no index restriction. Set but
+    # with no membership data ingested yet: every symbol is rejected
+    # NOT_INDEX_MEMBER, deliberately -- an empty index membership set must
+    # never be silently treated as "unconstrained".
+    index_member: str | None = None
     min_listing_days: int = 250
     exclude_halted: bool = True
     max_symbols: int | None = None  # rank by ADV if set
@@ -106,6 +116,10 @@ def build_universe(
             trade_date=trade_date, symbols=(), rejections={}, config_hash=_config_hash(cfg)
         )
 
+    index_members: frozenset[str] | None = None
+    if cfg.index_member is not None:
+        index_members = reader.index_membership(cfg.index_member, trade_date)
+
     window_start = trade_date - timedelta(
         days=cfg.adv_window * 2
     )  # calendar buffer for weekends/holidays
@@ -154,6 +168,7 @@ def build_universe(
             effective_max_price,
             latest_by_symbol.get(symbol),
             adv_by_symbol.get(symbol),
+            index_members,
         )
         if reason is not None:
             rejections[symbol] = reason
@@ -179,6 +194,7 @@ def _reject_reason(
     effective_max_price: Decimal | None,
     latest_price: dict[str, object] | None,
     adv: Decimal | None,
+    index_members: frozenset[str] | None = None,
 ) -> str | None:
     listing_date_raw = security_row.get("listing_date")
     delisting_date_raw = security_row.get("delisting_date")
@@ -192,6 +208,8 @@ def _reject_reason(
         return "DELISTED"
     if board not in cfg.boards:
         return "WRONG_BOARD"
+    if index_members is not None and security_row.get("symbol") not in index_members:
+        return "NOT_INDEX_MEMBER"
     if listing_date is not None and (trade_date - listing_date).days < cfg.min_listing_days:
         return "INSUFFICIENT_HISTORY"
     if latest_price is None:
