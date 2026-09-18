@@ -22,6 +22,7 @@ dependencies = [
     "PyYAML>=6.0",
     "yfinance>=0.2.40",
     "pandas>=2.0",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
@@ -107,6 +108,7 @@ markers = [
     "golden: hand-computed expected-value tests",
     "integration: exercises multiple components together, may touch disk",
     "slow: long-running (e.g. 10y panel builds, store rebuilds)",
+    "smoke: hits real external data sources over the network; never in the default run, see 'make smoke'",
 ]
 
 [tool.coverage.run]

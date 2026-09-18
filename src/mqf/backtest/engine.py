@@ -29,7 +29,7 @@ from typing import Any, cast
 
 import polars as pl
 
-from mqf.backtest.execution import simulate_fill_with_market
+from mqf.backtest.execution import simulate_fill
 from mqf.backtest.ledger import Ledger
 from mqf.backtest.portfolio import construct
 from mqf.backtest.types import CorporateAction, DateWindow
@@ -52,6 +52,10 @@ _CENT = Decimal("0.01")
 _ZERO = Decimal("0")
 
 
+class UnsupportedCostConfigError(ValueError):
+    """Raised when CostConfig asks for behaviour the engine cannot deliver."""
+
+
 @dataclass(frozen=True)
 class RunArtifact:
     run_id: str
@@ -63,6 +67,7 @@ class RunArtifact:
     positions_history: list[dict[str, Any]]
     metrics: dict[str, Any]
     environment: dict[str, str]
+    assumptions: dict[str, Any]
     run_dir: Path
 
 
@@ -205,6 +210,15 @@ def run_backtest(
     is optional: if provided, it must return a DataFrame with columns
     ['symbol', 'score']; if not provided, equal-weight is used.
     """
+    if cost_cfg.min_commission_basis != "per_trade":
+        raise UnsupportedCostConfigError(
+            f"CostConfig.min_commission_basis={cost_cfg.min_commission_basis!r} is not "
+            "wired into the engine: execution.py's simulate_fill calls cost_of_side "
+            "per order, which applies the per-trade minimum only and silently skips "
+            "the per-day minimum. Use 'per_trade', or aggregate fills yourself with "
+            "mqf.market.costs.cost_of_day outside the engine."
+        )
+
     import random
     random.seed(cfg.seed)
 
@@ -217,6 +231,11 @@ def run_backtest(
 
     # Load all price data for the window
     prices_df = reader.prices(None, fetch_start, window.end, window.end)
+    # AsOfReader.prices() returns `trade_date` (see AsOfReader protocol); the
+    # rest of this loop filters on `date` throughout. Normalize once here so
+    # a real reader and a test double that already uses `date` both work.
+    if "trade_date" in prices_df.columns and "date" not in prices_df.columns:
+        prices_df = prices_df.rename({"trade_date": "date"})
 
     # Load all trading dates
     all_dates_in_window = sorted(
@@ -307,7 +326,7 @@ def run_backtest(
                 d, bars_today, prev_closes, adv, sectors,
                 frozenset(bars_today.keys()), frozenset(), trading_days,
             )
-            fill = simulate_fill_with_market(order, bar, ctx, execution_cfg, cost_cfg, market_cfg)
+            fill = simulate_fill(order, bar, ctx, execution_cfg, cost_cfg, market_cfg)
             if fill.qty > 0:
                 ledger.apply_fill(fill, d)
             blotter.append({
@@ -341,7 +360,7 @@ def run_backtest(
             for order in stop_orders:
                 bar = bars_today.get(order.symbol)
                 if bar is not None:
-                    fill = simulate_fill_with_market(
+                    fill = simulate_fill(
                         order, bar, ctx, execution_cfg, cost_cfg, market_cfg
                     )
                     if fill.qty > 0:
@@ -361,7 +380,7 @@ def run_backtest(
                             ref_price=bar.close, trade_date=d,
                             binding_rules=("RSK_DRAWDOWN",), notes=("kill-switch flatten",),
                         )
-                        fill = simulate_fill_with_market(
+                        fill = simulate_fill(
                             exit_order, bar, ctx, execution_cfg, cost_cfg, market_cfg
                         )
                         if fill.qty > 0:
@@ -505,11 +524,37 @@ def run_backtest(
     run_dir = runs_dir / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
 
+    # Every assumption that could flatter the result, recorded against this
+    # run rather than the currently-loaded config (which may have moved on
+    # by the time a tearsheet is rendered). See docs/tasks/H2-tearsheet-reporting.md §3.
+    assumptions: dict[str, Any] = {
+        "slippage_model": execution_cfg.slippage_model,
+        "impact_k": str(execution_cfg.impact_k),
+        "max_participation_pct": str(execution_cfg.max_participation_pct),
+        "unfilled_policy": execution_cfg.unfilled_policy,
+        "delisting_haircut_pct": str(cfg.delisting_haircut_pct),
+        "settlement_days": ledger_cfg.settlement_days,
+        "cost_basis_method": ledger_cfg.cost_basis_method,
+        "dividend_withholding_rate": str(tax_cfg.dividend_withholding_rate),
+        "min_commission_basis": cost_cfg.min_commission_basis,
+        "commission_rate": str(cost_cfg.commission_rate),
+        "commission_min_thb": str(cost_cfg.commission_min_thb),
+        "cost_source_note": cost_cfg.source_note,
+        "cost_verified_on": cost_cfg.verified_on.isoformat(),
+        "initial_capital": str(cfg.initial_capital),
+        "execution_timing": cfg.execution_timing,
+        "signal_lag_days": cfg.signal_lag_days,
+        "seed": cfg.seed,
+    }
+
     (run_dir / "metrics.json").write_text(
         json.dumps(metrics, sort_keys=True, indent=2), encoding="utf-8"
     )
     (run_dir / "environment.json").write_text(
         json.dumps(_environment_info(), sort_keys=True, indent=2), encoding="utf-8"
+    )
+    (run_dir / "assumptions.json").write_text(
+        json.dumps(assumptions, sort_keys=True, indent=2), encoding="utf-8"
     )
 
     # Write equity curve as parquet via polars
@@ -534,5 +579,6 @@ def run_backtest(
         positions_history=positions_history,
         metrics=metrics,
         environment=_environment_info(),
+        assumptions=assumptions,
         run_dir=run_dir,
     )

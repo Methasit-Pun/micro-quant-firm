@@ -121,6 +121,10 @@ class RiskConfig(_StrictModel):
     drawdown_kill_switch_pct: Decimal
     max_gross_exposure: Decimal
     sizing: SizingConfig = SizingConfig()
+    # Owned by G4 (GATE_MAX_DD): the gate's acceptability bar for OOS max
+    # drawdown. Distinct from `drawdown_kill_switch_pct`, which is a live
+    # trading rule enforced inside the backtest loop itself.
+    max_acceptable_dd: Decimal = Decimal("-0.25")
 
 
 class ExecutionConfig(_StrictModel):
@@ -178,6 +182,42 @@ class MetricsConfig(_StrictModel):
     risk_free_rate: Decimal = Decimal("0.0175")
     trading_days_per_year: int = 245
     turnover_definition: str = "one_way_over_avg_nav"
+
+
+class WalkForwardConfig(_StrictModel):
+    """Rolling walk-forward window lengths. Consumed by G1."""
+
+    train_months: int = 12
+    test_months: int = 3
+    step_months: int = 3
+
+
+class ValidationConfig(_StrictModel):
+    """Validation gauntlet parameters (G1-G3). Thresholds are part of config_hash (G3 req 5)."""
+
+    embargo_days: int = 21
+    holdout_months: int = 12
+    walk_forward: WalkForwardConfig = WalkForwardConfig()
+    pbo_splits: int = 16
+    dsr_benchmark_sharpe: Decimal = Decimal("0.0")
+    knife_edge_threshold: Decimal = Decimal("0.5")
+    cost_multiples: tuple[Decimal, ...] = (
+        Decimal("1.0"), Decimal("1.5"), Decimal("2.0"), Decimal("3.0"),
+    )
+    regime_boundaries: tuple[date, ...] = (date(2020, 3, 1), date(2023, 6, 1))
+    baseline_iterations: int = 100
+    baseline_percentile: Decimal = Decimal("95")
+
+
+class GateConfig(_StrictModel):
+    """Promotion gate thresholds (G4). No override/bypass field belongs here -- see G4 req 6."""
+
+    verdict_ttl_days: int = 180
+    min_oos_sharpe: Decimal = Decimal("0.5")
+    dsr_confidence: Decimal = Decimal("0.95")
+    max_pbo: Decimal = Decimal("0.5")
+    max_cost_share: Decimal = Decimal("0.5")
+    min_capacity_thb: Decimal = Decimal("50000")
 
 
 class SourceEntryConfig(_StrictModel):
@@ -254,6 +294,8 @@ class AppConfig(_StrictModel):
     ingest: IngestConfig = IngestConfig()
     features: FeaturesConfig = FeaturesConfig()
     metrics: MetricsConfig = MetricsConfig()
+    validation: ValidationConfig = ValidationConfig()
+    gate: GateConfig = GateConfig()
 
     def config_hash(self) -> str:
         """SHA-256 of the canonical JSON dump. Stable under key order; sensitive to any value."""

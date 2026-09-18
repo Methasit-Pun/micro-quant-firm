@@ -7,7 +7,7 @@ Thai broker convention. No float anywhere in this module.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -18,13 +18,18 @@ from mqf.market.types import Side
 _CENT = Decimal("0.01")
 _STALE_DAYS = 180
 
+_clock: Callable[[], date] = date.today
+"""Patchable clock for staleness checks — tests monkeypatch this instead of
+freezing wall-clock time, so a fixed `verified_on` fixture doesn't drift into
+a spurious warning as real time passes."""
+
 
 def _r(value: Decimal) -> Decimal:
     return value.quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
 def _warn_if_stale(cfg: CostConfig) -> None:
-    delta = (date.today() - cfg.verified_on).days
+    delta = (_clock() - cfg.verified_on).days
     if delta > _STALE_DAYS:
         warnings.warn(
             f"CostConfig.verified_on is {cfg.verified_on} ({delta} days ago); "

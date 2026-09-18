@@ -434,11 +434,60 @@ def backtest_compare(
 @validate_app.command("gauntlet")
 def validate_gauntlet(
     spec: Annotated[Path, typer.Option("--spec")],
+    start: Annotated[str | None, typer.Option("--start", help="YYYY-MM-DD")] = None,
+    end: Annotated[str | None, typer.Option("--end", help="YYYY-MM-DD")] = None,
     use_holdout: Annotated[bool, typer.Option("--use-holdout")] = False,
+    holdout_reason: Annotated[
+        str | None, typer.Option("--holdout-reason", help="Required with --use-holdout.")
+    ] = None,
 ) -> None:
     """Run the validation gauntlet against a StrategySpec."""
-    _load_app_config()
-    _not_implemented("G1-G4", "validate gauntlet")
+    cfg = _load_app_config()
+    import mqf.features  # noqa: F401 - populate the feature registry
+    from mqf.backtest.types import DateWindow
+    from mqf.data.store.reader import DuckDBAsOfReader
+    from mqf.strategy.loader import SpecLoadError, load_spec
+    from mqf.strategy.spec import validate_spec_against_registry
+    from mqf.validation import build_gauntlet_config, run_gauntlet
+
+    try:
+        loaded_spec = load_spec(spec)
+    except SpecLoadError as exc:
+        _emit_error(str(exc), code=ExitCode.VALIDATION_FAILURE)
+    try:
+        validate_spec_against_registry(loaded_spec)
+    except ValueError as exc:
+        _emit_error(str(exc), code=ExitCode.VALIDATION_FAILURE)
+
+    if use_holdout and not holdout_reason:
+        _usage_error("--use-holdout requires --holdout-reason (recorded in the journal)")
+
+    start_date = _parse_date(start, "--start") if start else cfg.ingest.history_start
+    end_date = _parse_date(end, "--end") if end else date.today()
+    window = DateWindow(start=start_date, end=end_date)
+
+    reader = DuckDBAsOfReader(cfg.paths.store, read_only=True)
+    gauntlet_cfg = build_gauntlet_config(cfg, window)
+
+    try:
+        verdict = run_gauntlet(
+            loaded_spec, gauntlet_cfg, reader,
+            use_holdout=use_holdout, holdout_reason=holdout_reason or "",
+        )
+    except ValueError as exc:
+        _emit_error(str(exc), code=ExitCode.USAGE_ERROR)
+
+    _emit_hashes(cfg, data_snapshot_hash=verdict.data_snapshot_hash)
+    if state.json_mode:
+        typer.echo(json_module.dumps(verdict.to_json_dict()))
+    else:
+        typer.echo(f"verdict: {verdict.verdict}")
+        typer.echo(f"trials_used[{verdict.theme}]: {verdict.trials_used}")
+        typer.echo(f"report: {verdict.report_path}")
+        if verdict.verdict == "FAIL":
+            for c in verdict.failing_checks():
+                typer.echo(f"  FAIL {c.check_id}: {c.explanation}")
+    raise typer.Exit(ExitCode.OK if verdict.verdict == "PASS" else ExitCode.VALIDATION_FAILURE)
 
 
 # ---------------------------------------------------------------------------
@@ -480,23 +529,99 @@ def strategy_validate(
 
 @strategy_app.command("list")
 def strategy_list() -> None:
-    """List strategies in the registry."""
-    _load_app_config()
-    _not_implemented("G4", "strategy list")
+    """List every strategy in the registry with status, last verdict, trials, and verdict age."""
+    cfg = _load_app_config()
+    from mqf.validation import StrategyRegistry
+
+    registry = StrategyRegistry(cfg.paths.store)
+    entries = registry.list_all()
+
+    if state.json_mode:
+        typer.echo(
+            json_module.dumps([
+                {
+                    "strategy_id": e.strategy_id, "strategy_version": e.strategy_version,
+                    "status": e.status, "last_verdict": e.last_verdict,
+                    "trials_used": e.trials_used, "verdict_age_days": e.verdict_age_days,
+                }
+                for e in entries
+            ])
+        )
+        return
+    typer.echo(f"{'id':<24} {'v':>3} {'status':<10} {'verdict':<6} {'trials':>7} {'age(d)':>8}")
+    for e in entries:
+        age = f"{e.verdict_age_days:.1f}" if e.verdict_age_days is not None else "-"
+        typer.echo(
+            f"{e.strategy_id:<24} {e.strategy_version:>3} {e.status:<10} "
+            f"{e.last_verdict or '-':<6} {e.trials_used:>7} {age:>8}"
+        )
+    raise typer.Exit(ExitCode.OK)
 
 
 @strategy_app.command("status")
-def strategy_status(id: Annotated[str, typer.Option("--id")]) -> None:
-    """Show a strategy's registry status."""
-    _load_app_config()
-    _not_implemented("G4", "strategy status")
+def strategy_status(
+    id: Annotated[str, typer.Option("--id")],
+    version: Annotated[int | None, typer.Option("--version")] = None,
+) -> None:
+    """Show a strategy's registry status (latest version, or --version)."""
+    cfg = _load_app_config()
+    from mqf.validation import StrategyRegistry
+
+    registry = StrategyRegistry(cfg.paths.store)
+    entries = [e for e in registry.list_all() if e.strategy_id == id]
+    if version is not None:
+        entries = [e for e in entries if e.strategy_version == version]
+    if not entries:
+        suffix = f" v{version}" if version else ""
+        _usage_error(f"no registry entry for strategy_id={id!r}{suffix}")
+    entry = max(entries, key=lambda e: e.strategy_version)
+
+    if state.json_mode:
+        typer.echo(
+            json_module.dumps({
+                "strategy_id": entry.strategy_id, "strategy_version": entry.strategy_version,
+                "status": entry.status, "spec_hash": entry.spec_hash, "theme": entry.theme,
+                "trials_used": entry.trials_used, "last_verdict": entry.last_verdict,
+                "verdict_age_days": entry.verdict_age_days,
+            })
+        )
+        return
+    typer.echo(f"{entry.strategy_id} v{entry.strategy_version}: {entry.status}")
+    typer.echo(f"  last_verdict={entry.last_verdict} trials_used={entry.trials_used}")
+    typer.echo(f"  spec_hash={entry.spec_hash}")
+    if entry.verdict_age_days is not None:
+        typer.echo(f"  verdict_age_days={entry.verdict_age_days:.1f}")
+    raise typer.Exit(ExitCode.OK)
 
 
 @strategy_app.command("promote")
-def strategy_promote(id: Annotated[str, typer.Option("--id")]) -> None:
-    """Promote a strategy to paper — refuses unless the gate verdict is PASS."""
-    _load_app_config()
-    _not_implemented("G4", "strategy promote")
+def strategy_promote(
+    id: Annotated[str, typer.Option("--id")],
+    version: Annotated[int, typer.Option("--version")],
+    spec: Annotated[Path, typer.Option("--spec", help="Spec file to hash-check against the PASS.")],
+) -> None:
+    """Promote a strategy to paper — refuses unless the gate verdict is PASS for this exact spec."""
+    cfg = _load_app_config()
+    from mqf.strategy.loader import SpecLoadError, load_spec
+    from mqf.validation import PromotionRefused, StrategyRegistry
+
+    try:
+        loaded_spec = load_spec(spec)
+    except SpecLoadError as exc:
+        _emit_error(str(exc), code=ExitCode.VALIDATION_FAILURE)
+
+    registry = StrategyRegistry(cfg.paths.store)
+    try:
+        registry.promote(id, version, loaded_spec.spec_hash())
+    except PromotionRefused as exc:
+        _emit_error(str(exc), code=ExitCode.VALIDATION_FAILURE)
+
+    if state.json_mode:
+        payload = {"strategy_id": id, "strategy_version": version, "status": "PROMOTED"}
+        typer.echo(json_module.dumps(payload))
+    else:
+        typer.echo(f"{id} v{version} promoted.")
+    raise typer.Exit(ExitCode.OK)
 
 
 # ---------------------------------------------------------------------------

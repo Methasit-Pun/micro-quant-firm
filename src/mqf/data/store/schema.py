@@ -89,23 +89,37 @@ def migrate(path: Path, target_version: int | None = None) -> MigrationResult:
         )
         for f in to_apply:
             sql = f.read_text(encoding="utf-8")
-            conn.execute(sql)
             version = _version_of(f)
-            # applied_at is passed explicitly from Python, never left to a SQL
-            # DEFAULT current_timestamp: on this machine's locale, DuckDB's
-            # CURRENT_TIMESTAMP/CURRENT_DATE resolve to garbage (observed:
-            # a Thai Buddhist-calendar year misread as a proleptic Gregorian
-            # BC date). Every date/timestamp in this codebase must come from
-            # Python's own clock, never a DuckDB built-in.
-            #
-            # ON CONFLICT DO NOTHING: some migration files self-register their
-            # own version row (belt-and-suspenders); the runner is still the
-            # authoritative bookkeeper either way.
-            conn.execute(
-                "INSERT INTO meta_schema_version (version, description, applied_at) "
-                "VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-                [version, f.name, datetime.now()],
-            )
+            # Transactional: a migration file that fails partway (e.g. one
+            # statement of several errors) must not leave its earlier
+            # statements committed with no schema_version row to show for it
+            # -- that silently corrupts the store into a state migrate() can
+            # neither detect nor safely re-run (a prior bug here left a local
+            # store with meta_trial_counter created but meta_schema_version
+            # never updated, so the next run tried to recreate it and failed).
+            conn.execute("BEGIN TRANSACTION")
+            try:
+                conn.execute(sql)
+                # applied_at is passed explicitly from Python, never left to a
+                # SQL DEFAULT current_timestamp: on this machine's locale,
+                # DuckDB's CURRENT_TIMESTAMP/CURRENT_DATE resolve to garbage
+                # (observed: a Thai Buddhist-calendar year misread as a
+                # proleptic Gregorian BC date). Every date/timestamp in this
+                # codebase must come from Python's own clock, never a DuckDB
+                # built-in.
+                #
+                # ON CONFLICT DO NOTHING: some migration files self-register
+                # their own version row (belt-and-suspenders); the runner is
+                # still the authoritative bookkeeper either way.
+                conn.execute(
+                    "INSERT INTO meta_schema_version (version, description, applied_at) "
+                    "VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    [version, f.name, datetime.now()],
+                )
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
             applied.append(f.name)
 
     end_version = _version_of(to_apply[-1]) if to_apply else current
