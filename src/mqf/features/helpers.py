@@ -117,10 +117,3 @@ def zscore_cross_section(
     if winsorize is not None:
         z_expr = z_expr.clip(-winsorize, winsorize)
     return df.with_columns(z_expr.alias(f"{col}_cs_z"))
-
-
-def winsorize_series(series: pl.Series, lower: float, upper: float) -> pl.Series:
-    """Clip a series to the [lower, upper] quantile range."""
-    lo = series.quantile(lower)
-    hi = series.quantile(upper)
-    return series.clip(lo, hi)

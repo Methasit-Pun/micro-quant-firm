@@ -13,7 +13,6 @@ Responsibilities
 
 from __future__ import annotations
 
-import hashlib
 from collections import defaultdict, deque
 from collections.abc import Sequence
 from datetime import date, timedelta
@@ -214,12 +213,6 @@ def leakage_test(
             "output differs when future data is excluded. "
             "Check for negative shifts, center=True rolling, or full-sample normalisation."
         )
-
-
-def _panel_hash(df: pl.DataFrame) -> str:
-    """Stable hash of a DataFrame's content for cache keying."""
-    blob = df.write_csv().encode("utf-8")
-    return hashlib.sha256(blob).hexdigest()
 
 
 class FeatureComputeError(RuntimeError):

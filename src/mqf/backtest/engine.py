@@ -59,6 +59,10 @@ class UnsupportedCostConfigError(ValueError):
     """Raised when CostConfig asks for behaviour the engine cannot deliver."""
 
 
+class UnsupportedSizingError(ValueError):
+    """Raised when a StrategySpec asks for a sizing method the engine cannot deliver."""
+
+
 @dataclass(frozen=True)
 class RunArtifact:
     run_id: str
@@ -449,12 +453,11 @@ def _rebalance(
             for sym, sc in zip(symbols_to_weight, scores, strict=True)
         ]
     else:
-        # inverse_vol — placeholder: equal weight until vol feature available
-        w = Decimal("1") / Decimal(max(len(symbols_to_weight), 1))
-        targets = [
-            TargetWeight(sym, w, Decimal(str(sc)))
-            for sym, sc in zip(symbols_to_weight, scores, strict=True)
-        ]
+        raise UnsupportedSizingError(
+            f"SizingDef.method={method!r} is not implemented by the engine. A run "
+            "must never report a sizing method it did not apply. Use 'equal_weight' "
+            "or 'score_weight'."
+        )
 
     # ── 8. Construct orders ───────────────────────────────────────────────
     # RiskEngine.apply() -- called from within construct() and again

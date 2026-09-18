@@ -18,6 +18,7 @@ import pytest
 
 from mqf.backtest.engine import (
     UnsupportedCostConfigError,
+    UnsupportedSizingError,
     _apply_stop_losses,
     _flatten_on_kill_switch,
     run_backtest,
@@ -390,18 +391,35 @@ def test_run_backtest_handles_empty_signal_frame(tmp_path: Path):
 
 # ── score_weight and inverse_vol sizing methods ───────────────────────────────
 
-@pytest.mark.parametrize("method", ["score_weight", "inverse_vol"])
-def test_run_backtest_sizing_methods(tmp_path: Path, method: str):
+def test_run_backtest_score_weight_sizing(tmp_path: Path):
     d0, d1 = date(2024, 1, 2), date(2024, 1, 3)
     reader = _reader(_price_rows(["AAA", "BBB"], [d0, d1]))
     artifact = run_backtest(
-        spec=_make_spec("daily", method=method),
+        spec=_make_spec("daily", method="score_weight"),
         window=DateWindow(start=d0, end=d1),
         cfg=_BACKTEST_CFG, execution_cfg=_EXEC_CFG, cost_cfg=_COST_CFG,
         market_cfg=_MARKET_CFG, risk_cfg=_RISK_CFG, sizing_cfg=_SIZING_CFG,
         ledger_cfg=_LEDGER_CFG, tax_cfg=_TAX_CFG, reader=reader, runs_dir=tmp_path,
     )
     assert len(artifact.equity_curve) == 2
+
+
+def test_run_backtest_refuses_unimplemented_sizing_method(tmp_path: Path):
+    """`inverse_vol` validates as a spec but the engine cannot apply it.
+
+    It must refuse rather than quietly equal-weight, or the run artifact would
+    claim a sizing method that was never used.
+    """
+    d0, d1 = date(2024, 1, 2), date(2024, 1, 3)
+    reader = _reader(_price_rows(["AAA", "BBB"], [d0, d1]))
+    with pytest.raises(UnsupportedSizingError, match="inverse_vol"):
+        run_backtest(
+            spec=_make_spec("daily", method="inverse_vol"),
+            window=DateWindow(start=d0, end=d1),
+            cfg=_BACKTEST_CFG, execution_cfg=_EXEC_CFG, cost_cfg=_COST_CFG,
+            market_cfg=_MARKET_CFG, risk_cfg=_RISK_CFG, sizing_cfg=_SIZING_CFG,
+            ledger_cfg=_LEDGER_CFG, tax_cfg=_TAX_CFG, reader=reader, runs_dir=tmp_path,
+        )
 
 
 # ── Drawdown kill-switch reached through construct()/apply() mid-rebalance ──

@@ -84,11 +84,7 @@ class RiskEngine:
                 flatten = list(state.positions.keys())
                 raise DrawdownKillSwitch(drawdown=-drawdown, flatten_symbols=flatten)
 
-        # ── 4. Block new BUY entries after stop-loss is triggered ──────────
-        # (stop-loss is applied in check_portfolio; here we block new entries
-        #  if drawdown kill-switch was not yet raised but drawdown is high)
-
-        # ── 5. RSK_POS_WEIGHT: max position weight ────────────────────────
+        # ── 4. RSK_POS_WEIGHT: max position weight ────────────────────────
         if order.side == Side.BUY and state.nav > 0:
             cap_shares_value = state.nav * self._cfg.max_position_weight
             # Current position value
@@ -111,7 +107,7 @@ class RiskEngine:
                 )
             qty = _align_to_lot(qty, lot)
 
-        # ── 6. RSK_MAX_POSITIONS: reject new entries at the cap ───────────
+        # ── 5. RSK_MAX_POSITIONS: reject new entries at the cap ───────────
         if order.side == Side.BUY and order.symbol not in state.positions:
             if len(state.positions) >= self._cfg.max_positions:
                 binding.append("RSK_MAX_POSITIONS")
@@ -120,7 +116,7 @@ class RiskEngine:
                     approved_qty=0, binding_rules=tuple(binding), notes=tuple(notes)
                 )
 
-        # ── 7. RSK_LIQUIDITY: position value ≤ pct of 20-day ADV ─────────
+        # ── 6. RSK_LIQUIDITY: position value ≤ pct of 20-day ADV ─────────
         if order.side == Side.BUY:
             adv = ctx.adv_20.get(order.symbol, Decimal("0"))
             if adv > 0:
@@ -135,7 +131,7 @@ class RiskEngine:
                     )
                 qty = _align_to_lot(qty, lot)
 
-        # ── 8. RSK_SECTOR: max sector weight ─────────────────────────────
+        # ── 7. RSK_SECTOR: max sector weight ─────────────────────────────
         if order.side == Side.BUY and state.nav > 0:
             sector = ctx.sector.get(order.symbol)
             if sector:
@@ -163,7 +159,7 @@ class RiskEngine:
                     )
                 qty = _align_to_lot(qty, lot)
 
-        # ── 9. RSK_CASH: cash never negative, gross ≤ 100% NAV ────────────
+        # ── 8. RSK_CASH: cash never negative, gross ≤ 100% NAV ────────────
         if order.side == Side.BUY:
             available_cash = state.settled_cash
             order_cost = Decimal(qty) * order.ref_price
@@ -179,7 +175,7 @@ class RiskEngine:
                     notes.append("zero ref_price, cannot determine cash requirement")
                 qty = _align_to_lot(qty, lot)
 
-        # ── 10. For sells: cap at position qty ────────────────────────────
+        # ── 9. For sells: cap at position qty ────────────────────────────
         if order.side == Side.SELL:
             pos = state.positions.get(order.symbol)
             pos_qty = pos.qty if pos else 0
@@ -192,7 +188,7 @@ class RiskEngine:
             if qty == 0 and pos_qty > 0:
                 qty = pos_qty  # sell whatever we have
 
-        # ── 11. RSK_MIN_NOTIONAL: final notional check (buys only) ────────
+        # ── 10. RSK_MIN_NOTIONAL: final notional check (buys only) ────────
         # Runs on the final quantity, after every resize and lot-realignment
         # above (a cap rarely lands on a lot boundary, and lot-rounding alone
         # can take an order to zero). Skipped only when qty is already zero
