@@ -131,6 +131,14 @@ class StrategySpec(_StrictModel):
     version: int = 1
     author: str = ""
     created: date = Field(default_factory=date.today)
+    theme: str = ""
+    """Research theme for the G2 trial counter (e.g. 'mean_reversion', 'foreign_flow').
+
+    Twelve variants of one idea are twelve trials of that idea, not twelve
+    independent discoveries — the counter aggregates by theme, not spec_hash.
+    Defaults to `id` when unset, which is conservative (each untagged spec
+    counts as its own theme) rather than silently pooling unrelated strategies.
+    """
 
     universe: str  # named preset from config/base.yaml universes
 
@@ -212,6 +220,10 @@ class StrategySpec(_StrictModel):
                     f"feature's params.  Keys in params: {sorted(self.params)}."
                 )
         return self
+
+    def effective_theme(self) -> str:
+        """The theme to bucket trials under: the declared `theme`, or `id` if unset."""
+        return self.theme.strip() or self.id
 
     def spec_hash(self) -> str:
         """Stable SHA-256 over the canonical form.

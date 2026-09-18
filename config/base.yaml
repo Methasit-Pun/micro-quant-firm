@@ -72,6 +72,52 @@ ledger:
   cost_basis_method: average_cost
   settlement_days: 2
 
+# Validation gauntlet parameters (G1-G3). Thresholds here are part of every
+# run's config_hash (G3 requirement 5): loosening one to pass a strategy is
+# permanently visible in that strategy's record.
+validation:
+  embargo_days: 21
+  holdout_months: 12
+  walk_forward:
+    train_months: 12
+    test_months: 3
+    step_months: 3
+  pbo_splits: 16
+  dsr_benchmark_sharpe: "0.0"
+  knife_edge_threshold: "0.5"
+  cost_multiples: ["1.0", "1.5", "2.0", "3.0"]
+  regime_boundaries: ["2020-03-01", "2023-06-01"]  # COVID; 2023-24 SET rule changes
+  baseline_iterations: 100
+  baseline_percentile: "95"
+
+# Promotion gate thresholds (G4). No override/bypass field belongs here.
+#
+# Every value below was pre-registered in docs/tasks/G4-strategy-registry-gate.md
+# ("Checks aggregated" table) at design time, before this module or any
+# gauntlet run existed -- deciding what a FAIL looks like after seeing a
+# strategy's own numbers is the overfitting the gate exists to prevent.
+# Loosening any of them is still possible (the operator can always change
+# their own rules) but changes config_hash, so it is permanently visible in
+# every verdict recorded afterwards (G4 requirement 6).
+gate:
+  verdict_ttl_days: 180
+  # min_oos_sharpe: an annualised Sharpe of 0.5 is the standard low bar in
+  # both academic and practitioner literature (e.g. Bailey & Lopez de Prado
+  # 2014, §1) for "distinguishable from noise, not necessarily investable" --
+  # below it a walk-forward OOS curve this short cannot rule out pure luck.
+  # It is a floor, not a target: it screens out strategies too weak to be
+  # worth the DSR/PBO scrutiny that follows, it does not certify anything
+  # above it as good.
+  min_oos_sharpe: "0.5"
+  dsr_confidence: "0.95"
+  max_pbo: "0.5"
+  # max_cost_share: if costs consume half or more of gross return, the
+  # "edge" is mostly a bet that modelled costs are too high rather than a
+  # real signal -- the same fragility GATE_COST_STRESS checks for at 2x
+  # costs, stated here as a floor at the actual (1x) modelled cost level.
+  max_cost_share: "0.5"
+  min_capacity_thb: "50000"
+
 # Data ingestion settings (B1–B5). PRD Q3 resolution: history from 2015-01-01.
 ingest:
   history_start: "2015-01-01"

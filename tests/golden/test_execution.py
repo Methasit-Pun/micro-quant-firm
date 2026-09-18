@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from mqf.backtest.execution import simulate_fill_with_market
+from mqf.backtest.execution import simulate_fill
 from mqf.config.schema import CostConfig, ExecutionConfig, MarketConfig
 from mqf.market.types import MarketContext, PriceBar, Side
 from mqf.risk.types import ApprovedOrder
@@ -110,7 +110,7 @@ def _order(qty: int = 100, side: Side = Side.BUY, price: str = "50.00") -> Appro
 # ── Halted symbol produces zero fill ─────────────────────────────────────────
 
 def test_halted_bar_fills_zero():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(), _bar(is_halted=True), _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG
     )
     assert fill.qty == 0
@@ -118,7 +118,7 @@ def test_halted_bar_fills_zero():
 
 
 def test_halted_context_fills_zero():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(), _bar(), _ctx(halted=("AAA",)), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG
     )
     assert fill.qty == 0
@@ -128,7 +128,7 @@ def test_halted_context_fills_zero():
 # ── Zero-volume bar fills zero ────────────────────────────────────────────────
 
 def test_zero_volume_fills_zero():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(), _bar(volume=0, value_thb="0"),
         _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG
     )
@@ -139,7 +139,7 @@ def test_zero_volume_fills_zero():
 # ── No-slippage fill at open ──────────────────────────────────────────────────
 
 def test_no_slippage_buy_fills_at_open():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(open_="50.00"),
         _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -148,7 +148,7 @@ def test_no_slippage_buy_fills_at_open():
 
 
 def test_no_slippage_sell_fills_at_open():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.SELL), _bar(open_="50.00"),
         _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -159,7 +159,7 @@ def test_no_slippage_sell_fills_at_open():
 # ── Slippage adversity: buy pays more, sell receives less ─────────────────────
 
 def test_slippage_buy_price_above_open():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(open_="50.00"),
         _ctx(), _EXEC_WITH_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -168,7 +168,7 @@ def test_slippage_buy_price_above_open():
 
 
 def test_slippage_sell_price_below_open():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.SELL), _bar(open_="50.00"),
         _ctx(), _EXEC_WITH_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -178,7 +178,7 @@ def test_slippage_sell_price_below_open():
 
 def test_slippage_buy_price_is_valid_tick():
     from mqf.market.rules import is_valid_tick
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(open_="50.00"),
         _ctx(), _EXEC_WITH_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -190,7 +190,7 @@ def test_slippage_buy_price_is_valid_tick():
 def test_participation_cap_limits_fill_qty():
     # value_thb = 1_000_000; 10% cap = 100_000 THB; at 50.00/sh → max 2000 shares
     # Order for 5000 shares → capped at 2000
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(5000, Side.BUY), _bar(value_thb="1000000", volume=20000),
         _ctx(), _EXEC_WITH_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -200,7 +200,7 @@ def test_participation_cap_limits_fill_qty():
 
 def test_participation_cap_zero_volume_gives_zero_fill():
     # Tiny value: 10% cap = 1 THB; at 50/sh → 0 shares
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(value_thb="10", volume=1),
         _ctx(), _EXEC_WITH_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -213,7 +213,7 @@ def test_participation_cap_zero_volume_gives_zero_fill():
 def test_buy_fill_capped_at_upper_band():
     # prev_close = 50.00; upper band = 50 × 1.30 = 65.00; tick-rounded = 65.00
     # Set open price above band to verify capping
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(open_="70.00"),
         _ctx(prev_close="50.00"), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -226,7 +226,7 @@ def test_buy_fill_capped_at_upper_band():
 def test_sell_fill_floored_at_lower_band():
     # prev_close = 50.00; lower band = 50 × 0.70 = 35.00; tick-rounded ceil = 35.00
     # Set open below band
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.SELL), _bar(open_="25.00"),
         _ctx(prev_close="50.00"), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -238,7 +238,7 @@ def test_sell_fill_floored_at_lower_band():
 # ── Fill carries a correct CostBreakdown ─────────────────────────────────────
 
 def test_fill_costs_gross_equals_qty_times_price():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(open_="50.00"),
         _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -246,7 +246,7 @@ def test_fill_costs_gross_equals_qty_times_price():
 
 
 def test_fill_costs_net_cash_flow_negative_on_buy():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.BUY), _bar(open_="50.00"),
         _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -255,7 +255,7 @@ def test_fill_costs_net_cash_flow_negative_on_buy():
 
 
 def test_fill_costs_net_cash_flow_positive_on_sell():
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(100, Side.SELL), _bar(open_="50.00"),
         _ctx(), _EXEC_NO_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )
@@ -267,7 +267,7 @@ def test_fill_costs_net_cash_flow_positive_on_sell():
 
 def test_partial_fill_unfilled_qty():
     # 10% cap of 1M = 100k THB, at 50 → 2000 shares; order 5000
-    fill = simulate_fill_with_market(
+    fill = simulate_fill(
         _order(5000, Side.BUY), _bar(value_thb="1000000", volume=20000),
         _ctx(), _EXEC_WITH_SLIPPAGE, _COST_CFG, _MARKET_CFG,
     )

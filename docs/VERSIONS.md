@@ -161,6 +161,8 @@ Live or paper trading, signal generation for today, any broker interaction, any 
 - [ ] Coverage at least 80% on `backtest/`, `risk/`, `data/store/`, `market/`
 - [ ] `README.md` documents install, data refresh, first backtest, first gauntlet
 - [ ] Open questions Q1–Q5 in the PRD are answered and encoded as config defaults
+      (Q3/Q4/Q5 have encoded defaults; Q1 broker tier and Q2 delisted-name coverage
+      are still genuinely open — see docs/PRD.md §13)
 - [ ] One real hypothesis has been taken end to end, pass or fail
 
 ---

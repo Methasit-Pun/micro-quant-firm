@@ -228,7 +228,7 @@ A strategy is `CANDIDATE` until it passes; only a `PASS` verdict permits promoti
 | NFR2 | **Reproducibility:** identical spec plus data snapshot produces identical metrics. All randomness seeded and recorded. |
 | NFR3 | **Performance:** a 10-year daily backtest over a 300-name universe completes in under 60 s on a laptop. Full data refresh under 10 min. |
 | NFR4 | **Footprint:** entire dataset fits in under 20 GB; runs offline once data is fetched. |
-| NFR5 | **Testing:** at least 80% line coverage on `backtest/`, `risk/`, `data/store/`; every cost and rule constant has a hand-computed golden test. |
+| NFR5 | **Testing:** at least 80% line coverage on `backtest/`, `risk/`, `data/store/`; every cost and rule constant has a hand-computed golden test. Enforced in CI as a merge blocker (`--cov-fail-under=80` per package, see `.github/workflows/ci.yml` and `make coverage-gate`) — not just measured and reported. |
 | NFR6 | **Safety:** no component in v1 may hold broker credentials or make an authenticated write call to a broker. |
 | NFR7 | **Auditability:** run artifacts are append-only; deleting a run is a manual, deliberate act. |
 | NFR8 | **Data licence hygiene:** each source records its terms of use and rate limits in the ingest module docstring; ingest respects published rate limits. |
@@ -272,15 +272,15 @@ A strategy is `CANDIDATE` until it passes; only a `PASS` verdict permits promoti
 
 ## 13. Open questions
 
-| # | Question | Blocks | Needed by |
-|---|---|---|---|
-| Q1 | Which broker, and what is the exact commission tier and minimum commission (per day or per trade)? | Exact cost model calibration | E1 |
-| Q2 | Which EOD price source is authoritative — broker export, SET download, or `yfinance` `.BK`? Does it include delisted names? | Survivorship handling | B1, B2 |
-| Q3 | How far back does history need to go? (Proposal: 2015 to present, with 2024 as a regime boundary.) | Backtest window defaults | C1 |
-| Q4 | Is mai (small-cap board) in the universe, or SET only? | Universe defaults | C4 |
-| Q5 | Dividend withholding tax treatment for the ledger (10% WHT assumed). | Return accuracy | E3 |
+| # | Question | Blocks | Needed by | Status |
+|---|---|---|---|---|
+| Q1 | Which broker, and what is the exact commission tier and minimum commission (per day or per trade)? | Exact cost model calibration | E1 | **Open.** `config/costs.yaml` still carries an unverified default tier (0.157%/side, 50 THB min) pending the operator's actual broker schedule. |
+| Q2 | Which EOD price source is authoritative — broker export, SET download, or `yfinance` `.BK`? Does it include delisted names? | Survivorship handling | B1, B2, B8 | **Source resolved; survivorship mitigation policy decided and mechanism built, data not yet loaded.** `yfinance` is primary (`config/sources.yaml`, B1 decision). Survivorship policy: restrict the universe to point-in-time index constituents (`UniverseConfig.index_member`) rather than the full ever-listed population, since index membership history is verifiable and bounded — see `docs/DATA-LIMITATIONS.md` §1. `AsOfReader.index_membership()` and `ingest_index_membership` (B8, CSV-import, mirrors B2's pattern) now exist and are enforced (`NOT_INDEX_MEMBER` rejection) whenever a preset sets `index_member`. **Still open:** no automated source provides real SET50/SET100 constituent history, so `fact_index_membership` is empty until the operator supplies a CSV (same limitation as delisted names) — `liquid_set` does not use `index_member` yet, and doing so today would exclude every symbol. |
+| Q3 | How far back does history need to go? (Proposal: 2015 to present, with 2024 as a regime boundary.) | Backtest window defaults | C1 | **Resolved.** `config/ingest.history_start = 2015-01-01`. Regime boundaries encoded in `config/base.yaml validation.regime_boundaries` as 2020-03-01 (COVID) and 2023-06-01 (SET rule changes) instead of 2024 — a deliberate refinement of the proposal, not the proposal as originally worded. |
+| Q4 | Is mai (small-cap board) in the universe, or SET only? | Universe defaults | C4 | **Resolved as a default.** `config/base.yaml universes.liquid_set.boards = ["SET"]` — mai is excluded. Revisit explicitly before including mai; nothing currently exercises that path. |
+| Q5 | Dividend withholding tax treatment for the ledger (10% WHT assumed). | Return accuracy | E3 | **Resolved as a default.** `config/base.yaml tax.dividend_withholding_rate = 0.10`, matching the assumption. Not independently verified against current Thai tax rules. |
 
-Answers go here as they are resolved; each becomes a config default in `config/`.
+Q1 (broker tier) and Q2's data gap (real index constituent history) are the two still gating the cost model's correctness and the survivorship story (per code review feedback, 2026-09-18) — everything built on top of them (cost stress tests, the gate's capacity estimate) is provisional until the operator supplies real figures, and until `fact_index_membership` holds real data, `GATE_SURVIVORSHIP` and any index-restricted universe preset are working against an empty set, not a real mitigation. Answers go here as they are resolved; each becomes a config default in `config/`.
 
 ## 14. Scope by milestone
 

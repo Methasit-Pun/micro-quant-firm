@@ -26,11 +26,23 @@ def test_each_group_help_lists_its_commands() -> None:
     assert "compare" in result.output
 
 
-def test_unimplemented_command_exits_2_naming_task() -> None:
-    result = runner.invoke(app, ["strategy", "list"])
-    assert result.exit_code == 2
-    assert "G4" in result.output
-    assert "not implemented" in result.output
+def test_strategy_list_on_empty_registry_exits_0(tmp_path: Path) -> None:
+    """G4: `strategy list` is implemented -- an empty registry is not an error."""
+    import shutil
+
+    real_config_dir = Path(__file__).resolve().parents[3] / "config"
+    fake_config_dir = tmp_path / "config"
+    shutil.copytree(real_config_dir, fake_config_dir)
+    (fake_config_dir / "base.yaml").write_text(
+        (fake_config_dir / "base.yaml").read_text(encoding="utf-8").replace(
+            "store: data/mqf.duckdb", f"store: {tmp_path / 'store.duckdb'}"
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["--config", str(fake_config_dir), "strategy", "list"])
+    assert result.exit_code == 0
+    assert "status" in result.output
 
 
 def test_unimplemented_backtest_run_names_task_e3(tmp_path: Path) -> None:
@@ -42,11 +54,12 @@ def test_unimplemented_backtest_run_names_task_e3(tmp_path: Path) -> None:
 
 
 def test_json_flag_produces_valid_json_on_handled_error() -> None:
+    """G4: `strategy status` is implemented -- an unknown id is a usage error, not a stub."""
     result = runner.invoke(app, ["--json", "strategy", "status", "--id", "x"])
     assert result.exit_code == 2
     payload = json.loads(result.stdout)
     assert payload["exit_code"] == 2
-    assert "G4" in payload["error"]
+    assert "no registry entry" in payload["error"]
 
 
 def test_bad_date_format_exits_2_not_traceback() -> None:

@@ -36,3 +36,42 @@ jobs:
         with:
           name: coverage-xml
           path: coverage.xml
+
+      # NFR5, enforced not aspired to (docs/PRD.md): backtest/, risk/, and
+      # data/store/ must each hold at least 80% line coverage or the build
+      # fails. A single repo-wide number can't express this -- a package
+      # dragged up by a well-tested neighbour is not what NFR5 asks for --
+      # so each package is checked against the same coverage data as its own
+      # gate, and any one of them failing fails the job.
+      - name: coverage gate — backtest/ >= 80%
+        run: coverage report --fail-under=80 --include="src/mqf/backtest/*"
+
+      - name: coverage gate — risk/ >= 80%
+        run: coverage report --fail-under=80 --include="src/mqf/risk/*"
+
+      - name: coverage gate — data/store/ >= 80%
+        run: coverage report --fail-under=80 --include="src/mqf/data/store/*"
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install package + dev deps
+        run: pip install -e ".[dev]"
+
+      # Ingests ~2 years of real SET price data for ~30 real symbols via
+      # yfinance and runs the reversal_midcap reference strategy end to end
+      # against it. This is the "never run on real data" gate: unit and
+      # golden tests only ever see small, hand-built synthetic fixtures,
+      # which have already let real bugs through undetected (a null
+      # traded-value column from a real source, and an uncaught drawdown
+      # kill-switch exception -- both found only once this job was written
+      # and pointed at real data). A required, blocking job, not opt-in.
+      - name: real-data smoke test
+        run: pytest -m smoke -v

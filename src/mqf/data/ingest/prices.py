@@ -260,6 +260,21 @@ def _transform(frame: pl.DataFrame, source_id: str) -> pl.DataFrame:
     if "volume" in result.columns:
         result = result.with_columns(pl.col("volume").cast(pl.Int64, strict=False))
 
+    # yfinance (and any source that omits traded value outright) leaves
+    # value_thb null; derive it from close * volume rather than let a null
+    # traded value silently poison every downstream consumer that assumes
+    # it is always populated (the universe builder's ADV liquidity filter,
+    # the engine's participation cap). Real data exercises this path;
+    # every hand-built synthetic fixture in this repo sets value_thb
+    # explicitly, so this gap was invisible until a real ingest hit it.
+    if "value_thb" in result.columns and "close" in result.columns and "volume" in result.columns:
+        result = result.with_columns(
+            pl.when(pl.col("value_thb").is_null())
+            .then(pl.col("close") * pl.col("volume"))
+            .otherwise(pl.col("value_thb"))
+            .alias("value_thb")
+        )
+
     if "is_halted" not in result.columns:
         result = result.with_columns(pl.lit(False).alias("is_halted"))
     if "trades" not in result.columns:
