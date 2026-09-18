@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 
@@ -219,7 +220,7 @@ def _column_sharpe(data: np.ndarray) -> np.ndarray:
     """Per-column, per-period Sharpe ratio (mean / std); 0 where std is 0."""
     mean = data.mean(axis=0)
     std = data.std(axis=0, ddof=1)
-    return np.divide(mean, std, out=np.zeros_like(mean), where=std > 0)
+    return cast(np.ndarray, np.divide(mean, std, out=np.zeros_like(mean), where=std > 0))
 
 
 def probability_of_backtest_overfitting(

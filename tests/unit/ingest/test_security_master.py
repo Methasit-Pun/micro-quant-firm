@@ -385,7 +385,9 @@ def test_ingest_from_csv_full_flow_writes_rows(tmp_path: Path):
     )
 
     with get_connection(db, read_only=False) as conn:
-        result = ingest_security_master(cfg, conn, csv_path=csv_path, knowledge_date=date(2024, 1, 1))
+        result = ingest_security_master(
+            cfg, conn, csv_path=csv_path, knowledge_date=date(2024, 1, 1)
+        )
         status = conn.execute(
             "SELECT status FROM meta_ingest_run ORDER BY started_at DESC LIMIT 1"
         ).fetchone()[0]
@@ -472,7 +474,9 @@ def test_check_delisted_coverage_warns_when_no_delisted_rows(tmp_path: Path):
     create_store(db)
     with get_connection(db, read_only=False) as conn:
         ingest_security_master_from_frame(
-            pl.DataFrame({"symbol": ["PTT"], "board": ["SET"]}), conn, knowledge_date=date(2024, 1, 1)
+            pl.DataFrame({"symbol": ["PTT"], "board": ["SET"]}),
+            conn,
+            knowledge_date=date(2024, 1, 1),
         )
         with patch.object(sm_mod.logger, "warning") as mock_warn:
             _check_delisted_coverage(conn)
@@ -516,7 +520,8 @@ def test_reconcile_with_prices_warns_for_symbol_missing_from_master(tmp_path: Pa
     create_store(db)
     with get_connection(db, read_only=False) as conn:
         conn.execute(
-            "INSERT INTO fact_price_eod (symbol, trade_date, close, source, knowledge_date, ingested_at) "
+            "INSERT INTO fact_price_eod "
+            "(symbol, trade_date, close, source, knowledge_date, ingested_at) "
             "VALUES ('ORPHAN', ?, 1.0, 'yfinance', ?, now())",
             [date(2024, 1, 2), date(2024, 1, 2)],
         )
@@ -537,10 +542,13 @@ def test_reconcile_with_prices_no_warning_when_symbol_in_master(tmp_path: Path):
     create_store(db)
     with get_connection(db, read_only=False) as conn:
         ingest_security_master_from_frame(
-            pl.DataFrame({"symbol": ["PTT"], "board": ["SET"]}), conn, knowledge_date=date(2024, 1, 1)
+            pl.DataFrame({"symbol": ["PTT"], "board": ["SET"]}),
+            conn,
+            knowledge_date=date(2024, 1, 1),
         )
         conn.execute(
-            "INSERT INTO fact_price_eod (symbol, trade_date, close, source, knowledge_date, ingested_at) "
+            "INSERT INTO fact_price_eod "
+            "(symbol, trade_date, close, source, knowledge_date, ingested_at) "
             "VALUES ('PTT', ?, 1.0, 'yfinance', ?, now())",
             [date(2024, 1, 2), date(2024, 1, 2)],
         )

@@ -167,7 +167,9 @@ def test_ingest_index_membership_uses_explicit_csv_path(tmp_path: Path) -> None:
     csv_path = tmp_path / "custom.csv"
     csv_path.write_text("index_name,symbol,effective_from\nSET100,CPALL,2022-06-01\n")
     with get_connection(db, read_only=False) as conn:
-        result = ingest_index_membership(cfg, conn, csv_path=csv_path, knowledge_date=date(2024, 1, 1))
+        result = ingest_index_membership(
+            cfg, conn, csv_path=csv_path, knowledge_date=date(2024, 1, 1)
+        )
     assert result.rows_written == 1
     assert result.symbols_fetched == ["CPALL"]
 
