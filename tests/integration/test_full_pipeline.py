@@ -49,12 +49,19 @@ _SYMBOLS = {
 }
 
 
-def _insert_security(conn: object, symbol: str, *, listing_date: date, knowledge_date: date) -> None:
+def _insert_security(
+    conn: object, symbol: str, *, listing_date: date, knowledge_date: date
+) -> None:
     conn.execute(  # type: ignore[attr-defined]
         "INSERT INTO dim_security "
         "(symbol, board, sector, listing_date, source, knowledge_date, ingested_at) "
         "VALUES (?, 'SET', 'TEST', ?, 'test', ?, ?)",
-        [symbol, listing_date, knowledge_date, datetime.combine(knowledge_date, datetime.min.time())],
+        [
+            symbol,
+            listing_date,
+            knowledge_date,
+            datetime.combine(knowledge_date, datetime.min.time()),
+        ],
     )
 
 
@@ -102,7 +109,9 @@ def pipeline_store(tmp_path: Path) -> Path:
             d += timedelta(days=1)
 
         for symbol, (base_close, volume) in _SYMBOLS.items():
-            _insert_security(conn, symbol, listing_date=date(2015, 1, 1), knowledge_date=date(2015, 1, 1))
+            _insert_security(
+                conn, symbol, listing_date=date(2015, 1, 1), knowledge_date=date(2015, 1, 1)
+            )
             _insert_prices(conn, symbol, date(2024, 1, 2), 75, base_close=base_close, volume=volume)
     return db
 
@@ -197,7 +206,9 @@ def test_full_pipeline_spec_to_artifact(pipeline_store: Path, tmp_path: Path) ->
     # ── spec -> features -> signal: the real D4 compiler, not a test stand-in ──
     compiled_signal_fn = build_signal_fn(_spec())
 
-    def signal_fn(symbols: list[str], as_of: date, prices_df: pl.DataFrame, params: dict) -> pl.DataFrame:
+    def signal_fn(
+        symbols: list[str], as_of: date, prices_df: pl.DataFrame, params: dict
+    ) -> pl.DataFrame:
         # ── universe: restrict candidates before scoring ──
         candidates = [s for s in symbols if s in universe_result.symbols]
         return compiled_signal_fn(candidates, as_of, prices_df, params)
@@ -234,9 +245,14 @@ def test_full_pipeline_spec_to_artifact(pipeline_store: Path, tmp_path: Path) ->
 
     # ── orders -> risk -> fills: the engine actually traded through the real path ──
     filled = [b for b in artifact.blotter if b.get("fill_qty", 0) and b["fill_qty"] > 0]
-    assert filled, "expected at least one real fill through universe -> features -> orders -> risk -> execution"
+    assert filled, (
+        "expected at least one real fill through universe -> features -> orders -> risk"
+        " -> execution"
+    )
     for b in filled:
-        assert b["symbol"] in ("AAA", "BBB"), "CCC was excluded from the universe and must never trade"
+        assert b["symbol"] in ("AAA", "BBB"), (
+            "CCC was excluded from the universe and must never trade"
+        )
         assert Decimal(b["total_cost"]) > 0, "E1 cost model must have priced every real fill"
 
     # ── ledger -> artifact: NAV identity holds and artifacts are on disk ──
@@ -252,7 +268,9 @@ def test_full_pipeline_spec_to_artifact(pipeline_store: Path, tmp_path: Path) ->
     assert (artifact.run_dir / "blotter.parquet").exists()
 
 
-def test_per_day_commission_basis_rejected_before_any_work(pipeline_store: Path, tmp_path: Path) -> None:
+def test_per_day_commission_basis_rejected_before_any_work(
+    pipeline_store: Path, tmp_path: Path
+) -> None:
     """CostConfig.min_commission_basis='per_day' must fail fast, not silently undercharge."""
     from mqf.backtest.engine import UnsupportedCostConfigError
 
