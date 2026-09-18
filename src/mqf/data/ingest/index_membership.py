@@ -149,7 +149,9 @@ def _load_csv(path: Path, knowledge_date: date) -> RawPayload:
     raw = pl.read_csv(path, infer_schema_length=1000)
     normalised = _normalise_csv_columns(raw)
     typed = _transform_frame(normalised, knowledge_date)
-    return RawPayload(source_id=_SOURCE_ID, dataset=_DATASET, fetch_date=knowledge_date, frame=typed)
+    return RawPayload(
+        source_id=_SOURCE_ID, dataset=_DATASET, fetch_date=knowledge_date, frame=typed
+    )
 
 
 def _normalise_csv_columns(df: pl.DataFrame) -> pl.DataFrame:

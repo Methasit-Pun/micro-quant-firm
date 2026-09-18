@@ -188,6 +188,32 @@ def _apply_stop_losses(
             pending_orders.append(exit_order)
 
 
+def _flatten_on_kill_switch(
+    ksc: DrawdownKillSwitch,
+    state: PortfolioState,
+    bars_today: dict[str, PriceBar],
+    ctx: MarketContext,
+    execution_cfg: ExecutionConfig,
+    cost_cfg: CostConfig,
+    market_cfg: MarketConfig,
+    ledger: Ledger,
+    d: date,
+) -> None:
+    for symbol in ksc.flatten_symbols:
+        pos = state.positions.get(symbol)
+        if pos and pos.qty > 0:
+            bar = bars_today.get(symbol)
+            if bar:
+                exit_order = ApprovedOrder(
+                    symbol=symbol, side=Side.SELL, approved_qty=pos.qty,
+                    ref_price=bar.close, trade_date=d,
+                    binding_rules=("RSK_DRAWDOWN",), notes=("kill-switch flatten",),
+                )
+                fill = simulate_fill(exit_order, bar, ctx, execution_cfg, cost_cfg, market_cfg)
+                if fill.qty > 0:
+                    ledger.apply_fill(fill, d)
+
+
 def run_backtest(
     spec: StrategySpec,
     window: DateWindow,
@@ -353,23 +379,6 @@ def run_backtest(
             frozenset(bars_today.keys()), frozenset(), trading_days,
         )
 
-        def _flatten_on_kill_switch(ksc: DrawdownKillSwitch) -> None:
-            for symbol in ksc.flatten_symbols:
-                pos = state.positions.get(symbol)
-                if pos and pos.qty > 0:
-                    bar = bars_today.get(symbol)
-                    if bar:
-                        exit_order = ApprovedOrder(
-                            symbol=symbol, side=Side.SELL, approved_qty=pos.qty,
-                            ref_price=bar.close, trade_date=d,
-                            binding_rules=("RSK_DRAWDOWN",), notes=("kill-switch flatten",),
-                        )
-                        fill = simulate_fill(
-                            exit_order, bar, ctx, execution_cfg, cost_cfg, market_cfg
-                        )
-                        if fill.qty > 0:
-                            ledger.apply_fill(fill, d)
-
         try:
             stop_orders: list[ApprovedOrder] = []
             _apply_stop_losses(state, ctx, risk_cfg, ledger, stop_orders, d)
@@ -391,7 +400,9 @@ def run_backtest(
             # backstop in case that changes.
             risk_engine.check_portfolio(state, ctx)
         except DrawdownKillSwitch as ksc:
-            _flatten_on_kill_switch(ksc)
+            _flatten_on_kill_switch(
+                ksc, state, bars_today, ctx, execution_cfg, cost_cfg, market_cfg, ledger, d
+            )
 
         # ── 5-7. Rebalance: generate signal and target weights ────────────
         if _is_rebalance_day(d, spec, prev_rebalance):
@@ -472,7 +483,9 @@ def run_backtest(
                         )
                         pending_orders.append(approved)
             except DrawdownKillSwitch as ksc:
-                _flatten_on_kill_switch(ksc)
+                _flatten_on_kill_switch(
+                    ksc, state, bars_today, ctx, execution_cfg, cost_cfg, market_cfg, ledger, d
+                )
 
         # ── 10. Snapshot ──────────────────────────────────────────────────
         state = ledger.state

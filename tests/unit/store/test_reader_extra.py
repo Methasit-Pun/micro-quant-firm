@@ -80,6 +80,44 @@ def test_trading_days_excludes_non_trading_and_uses_calendar_not_prices(tmp_path
     assert len(days) == 4
 
 
+def _add_index_row(
+    db: Path, index_name: str, symbol: str, effective_from: str, effective_to: str | None = None
+) -> None:
+    with get_connection(db, read_only=False) as conn:
+        conn.execute(
+            "INSERT INTO fact_index_membership "
+            "(index_name, symbol, effective_from, effective_to, knowledge_date, ingested_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [index_name, symbol, effective_from, effective_to, effective_from, "2024-01-01"],
+        )
+
+
+def test_index_membership_includes_member_within_window(tmp_path: Path) -> None:
+    db = _store(tmp_path)
+    _add_index_row(db, "SET50", "PTT", "2020-01-01", "2025-01-01")
+    reader = DuckDBAsOfReader(db, read_only=True)
+    assert reader.index_membership("SET50", date(2024, 1, 1)) == frozenset({"PTT"})
+
+
+def test_index_membership_excludes_before_effective_from(tmp_path: Path) -> None:
+    db = _store(tmp_path)
+    _add_index_row(db, "SET50", "PTT", "2020-01-01")
+    reader = DuckDBAsOfReader(db, read_only=True)
+    assert reader.index_membership("SET50", date(2019, 1, 1)) == frozenset()
+
+
+def test_index_membership_excludes_after_effective_to(tmp_path: Path) -> None:
+    db = _store(tmp_path)
+    _add_index_row(db, "SET50", "PTT", "2020-01-01", "2022-01-01")
+    reader = DuckDBAsOfReader(db, read_only=True)
+    assert reader.index_membership("SET50", date(2023, 1, 1)) == frozenset()
+
+
+def test_index_membership_no_data_returns_empty_not_unconstrained(tmp_path: Path) -> None:
+    reader = DuckDBAsOfReader(_store(tmp_path), read_only=True)
+    assert reader.index_membership("SET50", date(2024, 1, 1)) == frozenset()
+
+
 def test_snapshot_hash_reflects_store_content(tmp_path: Path) -> None:
     reader = DuckDBAsOfReader(_store(tmp_path), read_only=True)
     h1 = reader.snapshot_hash()

@@ -46,8 +46,9 @@ class UniverseConfig:
     max_price_thb: Decimal | None = None
     boards: tuple[str, ...] = ("SET",)
     # Restricts the universe to point-in-time members of this named index
-    # (e.g. "SET50"), via fact_index_membership (B8) -- the survivorship-bias
-    # mitigation adopted for PRD open question Q2: index constituent history
+    # (e.g. "SET50"), via AsOfReader.index_membership (B8) -- the
+    # survivorship-bias mitigation adopted for PRD open question Q2: index
+    # constituent history
     # is verifiable and bounded, unlike the full set of ever-listed SET
     # stocks, which free sources do not cover completely (see
     # docs/DATA-LIMITATIONS.md §1). None means no index restriction. Set but

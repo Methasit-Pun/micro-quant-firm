@@ -44,7 +44,17 @@ bias increases with:
    (requires a subscription). Import it into `dim_security` using the
    `ingest_security_master` function with a supplemental CSV.
 2. **Restrict the backtest universe** to index constituents for which a
-   verified constituent history is available (e.g., SET50 or SET100).
+   verified constituent history is available (e.g., SET50 or SET100). **This
+   is the adopted policy (PRD Q2)** — `fact_index_membership`,
+   `AsOfReader.index_membership()`, `ingest_index_membership` (B8), and
+   `UniverseConfig.index_member` (enforced as a `NOT_INDEX_MEMBER` rejection
+   in `mqf.universe.builder`) all exist for this. What is still missing is
+   the data itself: no automated source provides real SET50/SET100
+   constituent history, so the operator must build a CSV (index_name,
+   symbol, effective_from, effective_to) from SET's published rebalancing
+   announcements and place it in `data/raw/csv_import/index_membership/`
+   before any preset can safely set `index_member` — until then, setting it
+   excludes every symbol rather than silently doing nothing.
 3. **Document the universe construction method** in every strategy spec and
    result report.
 

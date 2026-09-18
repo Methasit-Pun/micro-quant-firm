@@ -20,7 +20,7 @@ but a fast `pytest` loop during development is unaffected.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import polars as pl
